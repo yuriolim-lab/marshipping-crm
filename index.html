@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#071426"><meta name="description" content="MARSHIPPING CRM — Executive Management & Performance System">
+  <title>MARSHIPPING CRM | Executive Management</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="toast" class="toast" role="status"></div>
+  <section id="authView" class="auth-shell">
+    <div class="auth-brand"><div class="brand-mark">M</div><div><div class="brand-name">MARSHIPPING</div><div class="brand-sub">EXECUTIVE MANAGEMENT SYSTEM</div></div></div>
+    <div class="auth-card">
+      <div class="eyebrow">PERFORMANCE • PROJECTS • ACCOUNTABILITY</div>
+      <h1>Gestão com<br><span>disciplina e tempo.</span></h1>
+      <p class="muted">Entre na plataforma de controlo executivo da MARSHIPPING.</p>
+      <div class="tabs"><button class="tab active" data-auth="login">Iniciar sessão</button><button class="tab" data-auth="register">Criar conta</button></div>
+      <form id="authForm" class="form-stack">
+        <label id="nameWrap" class="hidden">Nome completo<input id="authName" autocomplete="name" placeholder="Nome do utilizador"></label>
+        <label>Email corporativo<input id="authEmail" type="email" autocomplete="username" required placeholder="nome@empresa.com"></label>
+        <label>Palavra-passe<input id="authPassword" type="password" autocomplete="current-password" required minlength="6" placeholder="Mínimo de 6 caracteres"></label>
+        <button class="btn primary full" type="submit" id="authSubmit">Entrar na plataforma <span>→</span></button>
+      </form>
+      <p class="auth-note">Acesso protegido por Firebase Authentication. Não partilhe as suas credenciais.</p>
+    </div>
+    <div class="auth-footer">© 2026 Y. M. MARSHIPPING, LDA. <span>POWERING MARITIME & OFFSHORE OPERATIONS</span></div>
+  </section>
+
+  <div id="appView" class="app-shell hidden">
+    <aside class="sidebar" id="sidebar">
+      <div class="side-brand"><div class="brand-mark small">M</div><div><div class="brand-name">MARSHIPPING</div><div class="brand-sub">CONTROL CENTRE</div></div></div>
+      <div class="workspace-label">WORKSPACE</div>
+      <nav id="nav">
+        <button class="nav-item active" data-page="dashboard"><span>◫</span> Dashboard</button>
+        <button class="nav-item" data-page="tasks"><span>☷</span> Tarefas <i id="taskNavCount">0</i></button>
+        <button class="nav-item" data-page="projects"><span>▦</span> Projectos</button>
+        <button class="nav-item" data-page="team"><span>♙</span> Equipa & KPIs</button>
+        <button class="nav-item" data-page="reports"><span>▤</span> Relatórios</button>
+      </nav>
+      <div class="side-bottom"><div class="time-card"><div class="live-dot"></div><span>SISTEMA OPERACIONAL</span><strong id="clock">--:--:--</strong><small>Luanda · WAT (UTC+1)</small></div><button id="logoutBtn" class="logout">↪ &nbsp; Terminar sessão</button></div>
+    </aside>
+    <main class="main-area">
+      <header class="topbar"><button id="menuBtn" class="icon-btn mobile-only">☰</button><div><div class="top-eyebrow">MARSHIPPING / <span id="breadcrumb">OVERVIEW</span></div><div class="top-title" id="pageTitle">Dashboard Executivo</div></div><div class="top-actions"><div class="date-chip" id="todayLabel">--</div><div class="user-chip"><div class="avatar" id="userAvatar">U</div><div><strong id="userName">Utilizador</strong><small id="userRole">MEMBRO</small></div></div></div></header>
+      <div id="pageContent" class="page-content"><div class="loading">A carregar dados da organização…</div></div>
+    </main>
+  </div>
+
+  <dialog id="modal" class="modal"><form method="dialog" class="modal-close"><button class="icon-btn" aria-label="Fechar">×</button></form><div id="modalContent"></div></dialog>
+  <script type="module" src="app.js"></script>
+</body></html>

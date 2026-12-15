@@ -1,0 +1,52 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function active() { return signedIn() && me().active == true; }
+    function manager() { return active() && me().role in ['admin', 'manager']; }
+    function self(uid) { return signedIn() && request.auth.uid == uid; }
+
+    match /users/{uid} {
+      allow read: if active() && (manager() || self(uid));
+      allow create: if self(uid)
+        && request.resource.data.uid == uid
+        && request.resource.data.role == 'member'
+        && request.resource.data.active == true;
+      allow update: if active() && (me().role == 'admin' || (manager()
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.active == resource.data.active) || (self(uid)
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.active == resource.data.active
+        && request.resource.data.uid == resource.data.uid));
+      allow delete: if active() && me().role == 'admin' && uid != request.auth.uid;
+    }
+
+    match /projects/{id} {
+      allow read: if active();
+      allow create, update, delete: if manager();
+    }
+
+    match /tasks/{id} {
+      allow read: if active() && (manager() || resource.data.assigneeId == request.auth.uid || resource.data.createdBy == request.auth.uid);
+      allow create, delete: if manager();
+      allow update: if manager() || (active() && resource.data.assigneeId == request.auth.uid
+        && request.resource.data.assigneeId == resource.data.assigneeId
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.status in ['accepted','progress','submitted']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','acceptedAt','startedAt','progress','actualHours','reportSubmitted','submittedAt','updatedAt']));
+    }
+
+    match /reports/{id} {
+      allow create: if active() && request.resource.data.userId == request.auth.uid;
+      allow read: if active() && (manager() || resource.data.userId == request.auth.uid);
+      allow update, delete: if manager();
+    }
+
+    match /auditLogs/{id} {
+      allow create: if active() && request.resource.data.userId == request.auth.uid;
+      allow read: if manager();
+      allow update, delete: if false;
+    }
+  }
+}
