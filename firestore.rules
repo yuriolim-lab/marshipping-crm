@@ -2,24 +2,33 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
-    function me() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
-    function active() { return signedIn() && me().active == true; }
+    function userPath(uid) { return /databases/$(database)/documents/users/$(uid); }
+    function hasProfile() { return signedIn() && exists(userPath(request.auth.uid)); }
+    function me() { return get(userPath(request.auth.uid)).data; }
+    function active() { return hasProfile() && me().active == true; }
     function manager() { return active() && me().role in ['admin', 'manager']; }
+    function admin() { return active() && me().role == 'admin'; }
     function self(uid) { return signedIn() && request.auth.uid == uid; }
 
     match /users/{uid} {
-      allow read: if active() && (manager() || self(uid));
+      // A user may read their own pending profile; managers may read the team.
+      allow read: if self(uid) || manager();
+      // Registration is always pending. A client cannot self-approve or self-assign a role.
       allow create: if self(uid)
+        && request.resource.data.keys().hasOnly(['uid','name','email','role','active','createdAt'])
+        && request.resource.data.keys().hasAll(['uid','name','email','role','active'])
         && request.resource.data.uid == uid
         && request.resource.data.role == 'member'
-        && request.resource.data.active == true;
-      allow update: if active() && (me().role == 'admin' || (manager()
-        && request.resource.data.role == resource.data.role
-        && request.resource.data.active == resource.data.active) || (self(uid)
-        && request.resource.data.role == resource.data.role
-        && request.resource.data.active == resource.data.active
-        && request.resource.data.uid == resource.data.uid));
-      allow delete: if active() && me().role == 'admin' && uid != request.auth.uid;
+        && request.resource.data.active == false;
+      // Only an administrator can approve, deactivate, or change roles.
+      // Users may edit only their own display name.
+      allow update: if admin()
+        || (self(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.active == resource.data.active);
+      allow delete: if admin() && uid != request.auth.uid;
     }
 
     match /projects/{id} {
@@ -30,15 +39,23 @@ service cloud.firestore {
     match /tasks/{id} {
       allow read: if active() && (manager() || resource.data.assigneeId == request.auth.uid || resource.data.createdBy == request.auth.uid);
       allow create, delete: if manager();
-      allow update: if manager() || (active() && resource.data.assigneeId == request.auth.uid
+      allow update: if manager() || (active()
+        && resource.data.assigneeId == request.auth.uid
         && request.resource.data.assigneeId == resource.data.assigneeId
         && request.resource.data.createdBy == resource.data.createdBy
         && request.resource.data.status in ['accepted','progress','submitted']
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','acceptedAt','startedAt','progress','actualHours','reportSubmitted','submittedAt','updatedAt']));
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status','acceptedAt','startedAt','progress','actualHours',
+          'reportSubmitted','submittedAt','updatedAt'
+        ]));
     }
 
     match /reports/{id} {
-      allow create: if active() && request.resource.data.userId == request.auth.uid;
+      allow create: if active()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.taskId is string
+        && exists(/databases/$(database)/documents/tasks/$(request.resource.data.taskId))
+        && get(/databases/$(database)/documents/tasks/$(request.resource.data.taskId)).data.assigneeId == request.auth.uid;
       allow read: if active() && (manager() || resource.data.userId == request.auth.uid);
       allow update, delete: if manager();
     }
