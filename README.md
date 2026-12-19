@@ -19,14 +19,16 @@ Aplicação web estática para gestão de projectos, tarefas, relatórios e KPIs
 
 > A configuração Web Firebase contém identificadores públicos, não uma palavra-passe de servidor. A segurança dos dados depende das Firestore Security Rules e das restrições de acesso. Nunca coloque chaves privadas ou credenciais de serviço no frontend.
 
-## 2. Criar o primeiro administrador
-1. Publique a aplicação e registe a sua conta com o seu email.
-2. No Firebase Console, abra **Firestore Database → users**.
-3. Abra o documento cujo ID corresponde ao UID da sua conta (Authentication → Users).
-4. Altere o campo `role` de `member` para `admin` e confirme que `active` está `true`.
-5. Termine sessão e volte a entrar. O painel administrativo ficará disponível.
+## 2. Criar o primeiro administrador e aprovar utilizadores
+1. Publique a aplicação num ambiente de teste e registe a primeira conta com o seu email corporativo.
+2. O registo cria um perfil com `role: member` e `active: false`; a sessão termina automaticamente até existir aprovação.
+3. No Firebase Console, abra **Authentication → Users** e copie o UID da primeira conta.
+4. Abra **Firestore Database → users** e crie ou edite o documento cujo ID corresponde exactamente a esse UID.
+5. Para o primeiro administrador, defina `uid` com esse UID, `role: admin` e `active: true`. Guarde.
+6. Volte à aplicação e inicie sessão. O painel administrativo ficará disponível.
+7. Os registos seguintes aparecem como pendentes em **Equipa & KPIs**. Um administrador aprova-os e atribui o perfil adequado.
 
-As contas criadas pela página de registo começam sempre como `member`. O administrador pode promover utilizadores a `manager` ou `admin` no módulo Equipa & KPIs.
+As regras Firestore impedem que o próprio utilizador active a sua conta ou altere o seu perfil. Apenas um administrador activo pode aprovar, desactivar ou alterar funções.
 
 ## 3. Publicar no GitHub Pages
 1. Crie um repositório GitHub, por exemplo `marshipping-crm`.
@@ -57,7 +59,7 @@ Os pesos são configuráveis no código nesta versão inicial. A pontuação é 
 - Não envia emails nem notificações push; alertas são apresentados dentro da aplicação.
 - Upload de anexos não está incluído nesta versão.
 - Não existe recuperação de palavra-passe personalizada na interface; use o fluxo de recuperação do Firebase Authentication Console ou adicione o ecrã de recuperação numa iteração seguinte.
-- O registo está aberto por defeito. Para uma organização fechada, desactive o registo público e implemente criação/invite de contas através de um ambiente administrativo seguro.
+- O formulário de registo continua público, mas novas contas ficam pendentes (`active: false`) e não conseguem aceder aos dados até aprovação administrativa. Para uma organização fechada, desactive também o registo público e implemente convites através de um ambiente administrativo seguro.
 - Firestore Spark tem limites de utilização gratuitos. Consulte a página de preços/quotas Firebase antes de produção e active alertas de orçamento; não há garantia de uso ilimitado.
 - A pontuação KPI actual usa pesos fixos e qualidade inicial simplificada. Rever com a direcção antes de a usar para avaliação laboral, remuneração ou decisões disciplinares.
 
