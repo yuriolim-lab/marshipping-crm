@@ -1,19 +1,19 @@
-# MARSHIPPING CRM — Relatório de segurança, integração e validação funcional
+# MARSHIPPING CRM — Relatório de segurança e validação RC1
 
-**Data:** 20 de Dezembro de 2026
-**Branch:** `audit-remediation`
-**Projecto de teste:** `demo-marshipping-crm`
-**Base de código:** clone local isolado de `yuriolim-lab/marshipping-crm`
+- **Data:** 20 de Dezembro de 2026
+- **Branch:** `audit-remediation`
+- **Projecto de teste:** `demo-marshipping-crm`
+- **Estado:** RC1 em preparação — aprovação de produção pendente
 
-## 1. Ambiente utilizado
+## 1. Ambiente de validação
 
 | Componente | Versão / configuração |
 |---|---|
-| Sistema | Windows 10 x64 |
+| Sistema | Windows x64 |
 | Java | Microsoft OpenJDK 21.0.13.1 LTS |
 | Node.js | 25.6.0 |
 | npm | 11.8.0 |
-| Firebase CLI | 14.22.0 |
+| Firebase CLI | 15.40.0 |
 | Firebase JS SDK (testes) | 13.5.1 |
 | @firebase/rules-unit-testing | 6.0.0 |
 | Playwright | 1.66.1 |
@@ -22,101 +22,110 @@
 | Firestore Emulator | `127.0.0.1:8180` |
 | Auth Emulator | `127.0.0.1:9199` |
 
-O Firebase CLI 16.0.1 foi inicialmente instalado, mas recusou arrancar com JDK 21 por exigir Java 25. Foi substituído por Firebase CLI 14.22.0, compatível com o JDK 21 instalado. A porta 8080 estava ocupada por um serviço local (`AgentService.exe`); a configuração do Firestore Emulator utiliza a porta 8180.
+O Firebase CLI foi actualizado de 14.22.0 para 15.40.0. O JDK 21 continua a executar os emuladores. O CLI 15 emite um aviso de compatibilidade futura relacionado com o CLI 16 e Java 25; a actualização major não foi aplicada.
 
-## 2. Isolamento e protecção de produção
+## 2. Isolamento de produção
 
-- Todos os testes foram executados com `--project demo-marshipping-crm`.
-- O Firebase CLI identificou o projecto como **demo project** e informou que tentativas de acesso a serviços não emulados falhariam.
-- O Auth Emulator e o Firestore Emulator foram utilizados para os fluxos de autenticação e persistência.
-- O modo de emulador na aplicação exige simultaneamente o parâmetro `?emulator=1`, hostname local (`localhost` ou `127.0.0.1`) e Project ID `demo-marshipping-crm`.
-- O ficheiro `firebase-config.js` local contém apenas valores fictícios e está excluído do Git por `.gitignore`.
-- Não foi utilizado o Project ID real `marshipping-crm`, configuração Web real ou credencial de serviço.
+- Todos os testes usam `--project demo-marshipping-crm`.
+- O modo emulador da aplicação exige `?emulator=1`, hostname local e Project ID de demonstração.
+- A configuração local `firebase-config.js` contém apenas valores fictícios e permanece excluída do Git.
+- Não foram utilizadas credenciais reais nem contas reais de utilizadores.
 - Não foi executado `firebase deploy`.
-- Não foram alterados dados Firebase de produção nem a branch `main`.
+- Não houve merge para `main`, publicação do site ou alteração do Firebase real.
 
-## 3. Resultados consolidados
+## 3. Resultado consolidado dos testes
 
 | Suite | Testes | Aprovados | Falhas |
 |---|---:|---:|---:|
-| Verificações estáticas | 14 | 14 | 0 |
+| Verificações estáticas | 18 | 18 | 0 |
 | Firestore Security Rules Emulator | 10 | 10 | 0 |
-| Integração funcional em Chrome | 10 | 10 | 0 |
-| **Total** | **34** | **34** | **0** |
+| Integração funcional em Chrome | 11 | 11 | 0 |
+| **Total** | **39** | **39** | **0** |
 
-O comando consolidado `npm run test:all` executa as três suites em sequência e terminou com código de saída 0.
+Comando de reprodução: `npm run test:all`. A execução consolidada terminou com código de saída 0. As mensagens `PERMISSION_DENIED` observadas nos testes de regras são tentativas negativas intencionais e foram aprovadas.
 
-## 4. Testes de regras Firestore
+## 4. Recuperação de palavra-passe
 
-| # | Cenário | Resultado |
-|---:|---|---|
-| 1 | Utilizador não autenticado não lê dados privados | PASS |
-| 2 | Auto-registo apenas como membro pendente; sem auto-aprovação ou elevação de papel | PASS |
-| 3 | Perfil pendente/inactivo não lê projectos nem tarefas | PASS |
-| 4 | Membro activo lê apenas tarefas atribuídas | PASS |
-| 5 | Membro actualiza apenas campos de progresso permitidos | PASS |
-| 6 | Manager administra projectos/tarefas, mas não aprova utilizadores nem altera papéis | PASS |
-| 7 | Apenas admin aprova/promove utilizadores; não elimina o próprio perfil | PASS |
-| 8 | Utilizador altera apenas o próprio nome, não o papel nem o estado activo | PASS |
-| 9 | Relatórios pertencem ao utilizador autenticado e a tarefa atribuída | PASS |
-| 10 | Audit logs são criados pelo próprio, lidos por manager/admin e imutáveis | PASS |
+Foi acrescentada a opção **“Esqueceu a palavra-passe?”** no ecrã de autenticação, utilizando `sendPasswordResetEmail` do Firebase Authentication.
 
-As mensagens `PERMISSION_DENIED` no log correspondem às tentativas negativas deliberadas dos testes (operações que as regras devem bloquear). Não representam falhas de teste.
+O teste funcional:
+1. Regista um utilizador de teste.
+2. Solicita a recuperação pela interface.
+3. Confirma que o Auth Emulator emitiu um código `PASSWORD_RESET`.
+4. Resgata o código com uma nova palavra-passe.
+5. Confirma que a nova credencial permite autenticação.
 
-## 5. Testes funcionais ponta a ponta
+O utilizador recebe uma mensagem genérica, evitando revelar se um endereço está ou não registado. O envio real de email, domínio, remetente, modelos e configurações de produção ainda requerem validação no projecto Firebase real ou num projecto de staging.
 
-O teste Playwright executou a aplicação num Google Chrome real, servida por um servidor HTTP temporário, e utilizou Auth Emulator e Firestore Emulator.
+## 5. Auditoria e integridade
 
-| # | Cenário | Resultado |
-|---:|---|---|
-| 1 | Registo através da interface cria perfil `member` com `active:false` | PASS |
-| 2 | Login de utilizador pendente é rejeitado antes do acesso ao CRM | PASS |
-| 3 | Login administrativo e carregamento do painel | PASS |
-| 4 | Criação de projecto e confirmação da persistência | PASS |
-| 5 | Aprovação administrativa de colaborador | PASS |
-| 6 | Criação e atribuição de tarefa | PASS |
-| 7 | Colaborador aceita tarefa, inicia execução e submete relatório | PASS |
-| 8 | Administrador valida relatório e KPI reflecte tarefa concluída | PASS |
-| 9 | Manager consulta equipa/KPIs sem controlos exclusivos de administrador | PASS |
-| 10 | Nenhum erro JavaScript não tratado no navegador | PASS |
+- As alterações de tarefas, projectos, relatórios e perfis administrativos são gravadas na mesma operação Firestore `writeBatch` que cria o respectivo evento de auditoria.
+- A operação principal não é confirmada se a gravação do evento de auditoria falhar.
+- As regras validam os campos obrigatórios, os campos permitidos, o utilizador autor e a lista de tipos de evento autorizados.
+- Os registos de auditoria não podem ser actualizados nem eliminados pelo cliente.
+- Os testes cobrem autor, estrutura, tipo de evento, leitura por gestor e imutabilidade.
 
-O teste funcional também confirmou a persistência dos registos relevantes directamente no Firestore Emulator.
+**Limitação residual importante:** os eventos ainda são produzidos pelo cliente autenticado. As regras limitam a estrutura, a autoria e a lista de tipos, mas não provam de forma independente que cada evento corresponde a uma acção de negócio legítima. Para trilho forense de nível empresarial, recomenda-se migrar eventos críticos para Cloud Functions ou outro backend confiável com Admin SDK, identidade de serviço e monitorização. Esta capacidade não existe ainda neste repositório.
 
-Foi observado um pedido 404 não bloqueante do navegador para um recurso de ícone/fav icon não fornecido. Não foram observados erros JavaScript não tratados nem falhas nos fluxos funcionais.
+## 6. Tratamento das vulnerabilidades
 
-## 6. Ajustes efectuados na aplicação durante a Fase 2
+| Auditoria | Resultado |
+|---|---:|
+| Auditoria inicial completa | 22 vulnerabilidades: 15 moderadas, 6 altas, 1 crítica |
+| Após Firebase CLI 15.40.0 e correcções compatíveis | 14 vulnerabilidades: 13 moderadas, 1 alta |
+| Após override controlado de `tar` para `^8.1.10` | **13 moderadas, 0 altas, 0 críticas** |
+| `npm audit --omit=dev` | **0 vulnerabilidades** |
 
-- Ligação explícita aos emuladores, protegida por parâmetro local e Project ID de demonstração.
-- Configuração fictícia local `firebase-config.js`, ignorada pelo Git.
-- Submissão do relatório e actualização do estado da tarefa agrupadas numa única operação Firestore `writeBatch`, evitando que um relatório seja criado sem a correspondente transição da tarefa.
-- Registo de auditoria acrescentado às alterações de papel, actualizações de projectos/tarefas e eliminação de projectos.
-- Testes estáticos adicionais para confirmar o isolamento do emulador, os registos de auditoria e a atomicidade da submissão do relatório.
+O override de `tar` foi validado pela execução completa das suites, incluindo arranque dos emuladores e integração funcional. Não foi utilizado `npm audit fix --force`.
 
-## 7. Dependências e riscos remanescentes
+As 13 vulnerabilidades moderadas restantes são transitivas do conjunto de ferramentas de desenvolvimento, principalmente da cadeia Firebase CLI. As correcções indicadas pelo npm exigem Firebase CLI 16.0.1, uma actualização major. Essa migração fica pendente de validação própria de compatibilidade Java/Node e dos emuladores. Não se declara risco zero.
 
-- `npm audit --omit=dev`: **0 vulnerabilidades** nas dependências de produção.
-- `npm audit` completo: **22 vulnerabilidades** nas dependências de desenvolvimento (15 moderadas, 6 altas e 1 crítica). Não foi executado `npm audit fix --force` nem uma actualização automática potencialmente disruptiva.
-- Node.js 25.6.0 emitiu avisos de engine porque uma dependência transitiva (`superstatic`) declara suporte para Node 18, 20 e 22. Recomenda-se padronizar a ferramenta de desenvolvimento em Node.js 22 LTS e revalidar a suite.
-- A função de auditoria da aplicação trata falhas de escrita como best-effort (`console.warn`); por isso, um registo de auditoria pode não ser gravado mesmo que a operação principal tenha sido concluída. Antes de produção, avaliar se operações administrativas críticas devem ser atómicas com o respectivo registo de auditoria e gerar alerta operacional quando a escrita falhar.
-- A suite de regras usa `authenticatedContext` para simular identidades nas verificações de autorização; a suite funcional complementar testa o registo e login reais contra o Auth Emulator.
-- Os testes no emulador não substituem uma validação final controlada do projecto Firebase real, que permanece fora do âmbito desta fase.
+## 7. Compatibilidade do ambiente
 
-## 8. Comandos de reprodução
+- Node.js utilizado: 25.6.0.
+- Uma dependência transitiva (`superstatic`) declara suporte para Node 20, 22 e 24, emitindo aviso de engine com Node 25.
+- Recomenda-se padronizar a estação de desenvolvimento em Node.js 22 LTS e repetir a suite antes da publicação.
+- O JDK 21 funciona com o Firebase CLI 15.40.0 usado nesta RC1. A futura migração para Firebase CLI 16 deverá ser tratada como alteração separada e validada com a versão Java exigida nessa altura.
 
-Pré-requisitos: Node.js, npm, JDK 21 e Google Chrome instalado.
+## 8. Critérios de aceitação RC1
 
-```bash
+| Critério | Estado |
+|---|---|
+| Registo e aprovação de utilizadores | PASS |
+| Login de utilizador pendente/inactivo bloqueado | PASS |
+| Recuperação de palavra-passe no emulador | PASS |
+| Projectos, tarefas, relatórios e KPIs | PASS |
+| Regras de acesso e separação de papéis | PASS |
+| Auditoria atómica nos fluxos cobertos | PASS |
+| Auditoria imutável e tipos permitidos | PASS |
+| Testes funcionais sem erros JS não tratados | PASS |
+| Vulnerabilidades altas/críticas conhecidas | PASS — zero após correcção |
+| Vulnerabilidades moderadas transitivas | PENDENTE — 13 |
+| Auditoria forense server-side | PENDENTE |
+| Validação em projecto Firebase de staging | PENDENTE |
+| Verificação de email de recuperação em ambiente real | PENDENTE |
+| Normalização para Node.js LTS | PENDENTE |
+
+**Decisão:** RC1 tecnicamente preparada para revisão controlada, mas ainda não aprovada para produção. As pendências acima devem ser aceites formalmente ou resolvidas antes do GO-LIVE.
+
+## 9. Reprodução dos testes
+
+Pré-requisitos: Node.js, npm, JDK compatível com o Firebase CLI e Google Chrome.
+
+```powershell
 npm install
 npm run test:static
 npm run test:rules
 npm run test:functional
 npm run test:all
+npm audit
+npm audit --omit=dev
 ```
 
-`npm run test:functional` inicia os emuladores e cria um servidor HTTP temporário automaticamente. Não necessita do ficheiro Firebase de produção nem de credenciais reais.
+O teste funcional cria automaticamente uma configuração fictícia local quando necessário e arranca os emuladores. Não utiliza o Firebase de produção.
 
-## 9. Estado da publicação
+## 10. Estado da publicação
 
-**Sem deploy. Sem merge para `main`. Sem alterações no Firebase real.**
+**Não publicado. Não houve merge para `main`. Não foi executado deploy. Não foram alterados dados reais.**
 
-Os testes, dependências e configuração local pertencem ao clone de trabalho da branch `audit-remediation`. A versão candidata ainda requer revisão das vulnerabilidades de desenvolvimento, normalização do Node.js LTS e validação final antes de qualquer proposta de merge ou publicação.
+A publicação só poderá avançar após revisão e autorização expressa, seguindo o procedimento descrito em `RELEASE-CANDIDATE-1.md`.

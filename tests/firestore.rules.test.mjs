@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { before, after, beforeEach, test } from 'node:test';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 
 const projectId = 'demo-marshipping-crm';
 const rules = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
@@ -117,8 +117,11 @@ test('reports must belong to the authenticated user and an assigned task', async
 
 test('audit logs are owner-created, manager-readable, and immutable', async () => {
   const memberDb = env.authenticatedContext('member').firestore();
-  await assertSucceeds(setDoc(doc(memberDb, 'auditLogs/log-own'), { userId: 'member', action: 'task.updated' }));
-  await assertFails(setDoc(doc(memberDb, 'auditLogs/log-forged'), { userId: 'other', action: 'forged' }));
+  const ownLog = { type:'task_updated', description:'Task updated', userId:'member', userName:'member', createdAt:serverTimestamp(), taskId:'task-member' };
+  await assertSucceeds(setDoc(doc(memberDb, 'auditLogs/log-own'), ownLog));
+  await assertFails(setDoc(doc(memberDb, 'auditLogs/log-forged'), {...ownLog, userId:'other'}));
+  await assertFails(setDoc(doc(memberDb, 'auditLogs/log-extra'), {...ownLog, secret:'unexpected'}));
+  await assertFails(setDoc(doc(memberDb, 'auditLogs/log-invalid-type'), {...ownLog, type:'forged_event'}));
   await assertFails(getDoc(doc(memberDb, 'auditLogs/log-own')));
   const managerDb = env.authenticatedContext('manager').firestore();
   await assertSucceeds(getDoc(doc(managerDb, 'auditLogs/log-own')));

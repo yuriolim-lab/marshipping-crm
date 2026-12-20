@@ -28,7 +28,10 @@ Aplicação web estática para gestão de projectos, tarefas, relatórios e KPIs
 
 As contas criadas pela página de registo começam sempre como `role: member` e `active: false`. O acesso aos dados da organização só é concedido depois da aprovação por um administrador. O administrador pode promover utilizadores a `manager` ou `admin` no módulo Equipa & KPIs.
 
-## 3. Publicar no GitHub Pages
+## 3. Publicar no GitHub Pages (procedimento — requer autorização)
+
+**Não executar durante a preparação RC1.** O merge para `main` e a publicação do frontend só podem ocorrer após revisão e autorização expressa.
+
 1. Crie/seleccione o repositório GitHub `marshipping-crm`.
 2. Carregue os ficheiros `index.html`, `styles.css`, `app.js`, `firebase-config.js` e `firestore.rules` (o `README.md` também pode ser incluído).
 3. Em **Settings → Pages**, seleccione **Deploy from a branch**, branch `main`, pasta `/ (root)` e guarde.
@@ -56,7 +59,7 @@ Os pesos são configuráveis no código nesta versão inicial. A pontuação é 
 ## 7. Limitações desta primeira versão
 - Não envia emails nem notificações push; alertas são apresentados dentro da aplicação.
 - Upload de anexos não está incluído nesta versão.
-- Não existe recuperação de palavra-passe personalizada na interface; use o fluxo de recuperação do Firebase Authentication Console ou adicione o ecrã de recuperação numa iteração seguinte.
+- A interface inclui recuperação de palavra-passe via Firebase Authentication (`sendPasswordResetEmail`). O fluxo foi validado no Auth Emulator; remetente, domínio e entrega real de email ainda exigem validação em staging.
 - O registo de contas pode ser solicitado pela interface, mas novas contas ficam inactivas e sem acesso aos dados até aprovação administrativa.
 - Firestore Spark tem limites de utilização gratuitos. Consulte a página de preços/quotas Firebase antes de produção e active alertas de orçamento; não há garantia de uso ilimitado.
 - A pontuação KPI actual usa pesos fixos e qualidade inicial simplificada. Rever com a direcção antes de a usar para avaliação laboral, remuneração ou decisões disciplinares.
@@ -74,7 +77,7 @@ Para abrir manualmente a aplicação no modo de teste:
 ## 9. Testes automatizados de segurança e integração
 Os testes usam exclusivamente Firebase Emulator Suite com o projecto de demonstração `demo-marshipping-crm`. Não requerem credenciais do projecto real, nem acesso ao Firebase de produção.
 
-Pré-requisitos: Node.js, npm, JDK 21 e Google Chrome instalado. Instale as dependências com `npm install`.
+Pré-requisitos: Node.js (recomendado Node 22 LTS), npm, JDK 21 compatível com Firebase CLI 15.40.0 e Google Chrome instalado. Instale as dependências com `npm ci`.
 
 - `npm run test:static` — verificações estáticas do código e das regras.
 - `npm run test:rules` — testes de autorização Firestore com Auth e Firestore Emulators.
@@ -84,4 +87,11 @@ Pré-requisitos: Node.js, npm, JDK 21 e Google Chrome instalado. Instale as depe
 
 Portas locais: Firestore `8180`, Auth `9199`. Se uma porta estiver ocupada, altere apenas a configuração local em `firebase.json`.
 
-**Importante:** não execute `firebase deploy` durante a auditoria. Os testes não publicam regras, não fazem merge e não alteram dados de produção. Consulte `SECURITY-TEST-RESULTS.md` para os resultados da execução consolidada.
+**Importante:** não execute `firebase deploy` durante a preparação RC1. Os testes não publicam regras, não fazem merge e não alteram dados de produção. Consulte `SECURITY-TEST-RESULTS.md` para os resultados da execução consolidada.
+
+## 10. Release Candidate 1
+A RC1 está em revisão na branch `audit-remediation`. A suite consolidada mais recente passou com 39/39 testes; a auditoria de produção apresenta zero vulnerabilidades e permanecem 13 vulnerabilidades moderadas em dependências transitivas de desenvolvimento. A RC1 ainda requer aceitação dos riscos, validação de staging e melhoria futura da auditoria server-side.
+
+- Procedimento de revisão, publicação e reversão: `RELEASE-CANDIDATE-1.md`.
+- Evidência de segurança e resultados: `SECURITY-TEST-RESULTS.md`.
+- **Sem merge, sem deploy e sem publicação nesta fase.**

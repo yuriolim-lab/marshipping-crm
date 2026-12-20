@@ -61,7 +61,14 @@ service cloud.firestore {
     }
 
     match /auditLogs/{id} {
-      allow create: if active() && request.resource.data.userId == request.auth.uid;
+      allow create: if active()
+        && request.resource.data.keys().hasOnly(['type','description','userId','userName','createdAt','taskId','projectId','targetUserId'])
+        && request.resource.data.keys().hasAll(['type','description','userId','userName','createdAt'])
+        && request.resource.data.type in ['task_created','task_updated','task_deleted','project_created','project_updated','project_deleted','report_submitted','user_role_changed','user_approved','user_deactivated']
+        && request.resource.data.description is string
+        && request.resource.data.userName is string
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.createdAt is timestamp;
       allow read: if manager();
       allow update, delete: if false;
     }

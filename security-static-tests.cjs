@@ -15,7 +15,11 @@ const checks = [
  ['emulator connections require explicit local demo mode', /new URLSearchParams\(location\.search\)[\s\S]*?firebaseConfig\.projectId === 'demo-marshipping-crm'[\s\S]*?connectAuthEmulator[\s\S]*?connectFirestoreEmulator/.test(app)],
  ['admin role changes are audited', /user_role_changed/.test(app)],
  ['project deletion is audited', /project_deleted/.test(app)],
- ['report and task submission use one atomic batch', /const batch=writeBatch\(db\)[\s\S]*?batch\.set\(reportRef[\s\S]*?batch\.update\(doc\(db,'tasks',t\.id\)/.test(app)]
+ ['password recovery uses Firebase reset email', /sendPasswordResetEmail\(auth,email\)/.test(app) && /forgotPasswordBtn/.test(app)],
+ ['audit writes are atomic with business changes', /async function commitAudited\(batch[\s\S]*?batch\.commit\(\)/.test(app) && !/await audit\(/.test(app)],
+ ['audit records enforce schema and immutable history', /keys\(\)\.hasOnly\(\['type','description','userId','userName','createdAt','taskId','projectId','targetUserId'\]\)/.test(rules) && /allow update, delete: if false/.test(rules)],
+ ['audit event types are allowlisted', /request\.resource\.data\.type in \['task_created','task_updated','task_deleted','project_created','project_updated','project_deleted','report_submitted','user_role_changed','user_approved','user_deactivated'\]/.test(rules)],
+ ['report, task and audit commit in one atomic batch', /batch\.set\(reportRef[\s\S]*?batch\.update\(doc\(db,'tasks',t\.id\)[\s\S]*?commitAudited\(batch,'report_submitted'/.test(app)]
 ];
 for (const [name, ok] of checks) console.log((ok?'PASS':'FAIL')+' '+name);
 if (checks.some(x=>!x[1])) process.exit(1);

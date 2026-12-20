@@ -60,6 +60,7 @@ const adminEmail = 'admin.functional.' + runId + '@example.test';
 const adminPassword = 'TestPass!2026';
 const memberEmail = 'member.functional.' + runId + '@example.test';
 const memberPassword = 'TestPass!2026';
+const memberResetPassword = 'ResetPass!2026';
 const managerEmail = 'manager.functional.' + runId + '@example.test';
 const managerPassword = 'TestPass!2026';
 const projectName = 'Projecto Funcional de Teste ' + runId;
@@ -113,10 +114,30 @@ try {
   }
   pass('UI registration writes pending member profile and signs out');
 
+  // Password recovery must request an emulator reset code and allow the password to be changed.
+  await page.locator('#forgotPasswordBtn').click();
+  await page.getByText('Se o endereço estiver associado a uma conta', {exact:false}).waitFor({timeout:10000});
+  const oobResponse = await fetch('http://127.0.0.1:9199/emulator/v1/projects/' + projectId + '/oobCodes');
+  const oobData = await oobResponse.json();
+  const resetEntry = (oobData.oobCodes || []).reverse().find(x => x.email === memberEmail && x.requestType === 'PASSWORD_RESET');
+  if (!resetEntry?.oobCode) throw new Error('Auth Emulator did not issue a password reset code: ' + JSON.stringify(oobData));
+  const resetResponse = await fetch(authUrl + '/accounts:resetPassword?key=demo-api-key', {
+    method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({oobCode:resetEntry.oobCode,newPassword:memberResetPassword})
+  });
+  const resetData = await resetResponse.json();
+  if (!resetResponse.ok || resetData.email !== memberEmail) throw new Error('Password reset did not complete: ' + JSON.stringify(resetData));
+  const resetLogin = await fetch(authUrl + '/accounts:signInWithPassword?key=demo-api-key', {
+    method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({email:memberEmail,password:memberResetPassword,returnSecureToken:true})
+  });
+  if (!resetLogin.ok) throw new Error('New password could not authenticate after reset.');
+  pass('Password recovery sends reset code and the new password authenticates');
+
   // A pending member may authenticate with Firebase Auth but must be rejected by the CRM.
   await page.locator('[data-auth="login"]').click();
   await page.locator('#authEmail').fill(memberEmail);
-  await page.locator('#authPassword').fill(memberPassword);
+  await page.locator('#authPassword').fill(memberResetPassword);
   await page.locator('#authSubmit').click();
   await page.getByText('aguarda aprovação administrativa', {exact:false}).waitFor({timeout:12000});
   await page.locator('#authForm').waitFor({state:'visible',timeout:12000});
@@ -168,19 +189,21 @@ try {
   await page.locator('#taskForm input[name="estimatedHours"]').fill('4');
   await page.locator('#taskForm textarea[name="description"]').fill('Validar atribuição, execução, relatório e KPIs no emulador.');
   await page.locator('#taskForm button[type="submit"]').click();
+  await page.locator('#modal').waitFor({state:'hidden',timeout:10000});
   await page.getByText(taskTitle, {exact:true}).waitFor({timeout:10000});
-  const tasksResponse = await fetch(firestoreUrl + '/tasks?pageSize=100', {headers:{authorization:'Bearer owner'}});
-  const tasksData = await tasksResponse.json();
-  const taskDoc = (tasksData.documents||[]).find(d => d.fields?.title?.stringValue === taskTitle);
-  if (!taskDoc) throw new Error('Created task not found in Firestore Emulator: HTTP ' + tasksResponse.status + ' ' + JSON.stringify(tasksData));
-  const taskId = taskDoc.name.split('/').at(-1);
+  const taskCard = page.locator('.task-card').filter({hasText:taskTitle});
+  const taskId = await taskCard.locator('[data-action="edit-task"]').getAttribute('data-id');
+  if (!taskId) throw new Error('Created task card did not expose its persisted Firestore document ID.');
+  const taskResponse = await fetch(firestoreUrl + '/tasks/' + taskId, {headers:{authorization:'Bearer owner'}});
+  const taskDoc = await taskResponse.json();
+  if (!taskResponse.ok || taskDoc.fields?.title?.stringValue !== taskTitle) throw new Error('Created task not found by document ID in Firestore Emulator: HTTP ' + taskResponse.status + ' ' + JSON.stringify(taskDoc));
   pass('Task creation and assignment persist in Firestore');
 
   // Member login, accept, start and submit report.
   await page.locator('#logoutBtn').click();
   await page.waitForSelector('#authForm');
   await page.locator('#authEmail').fill(memberEmail);
-  await page.locator('#authPassword').fill(memberPassword);
+  await page.locator('#authPassword').fill(memberResetPassword);
   await page.locator('#authSubmit').click();
   await page.locator('#appView').waitFor({state:'visible',timeout:12000});
   await page.locator('[data-page="tasks"]').click();
