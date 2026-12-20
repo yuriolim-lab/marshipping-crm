@@ -1,7 +1,8 @@
-# MARSHIPPING CRM — Relatório de testes de segurança Firestore
+# MARSHIPPING CRM — Relatório de segurança, integração e validação funcional
 
 **Data:** 20 de Dezembro de 2026
 **Branch:** `audit-remediation`
+**Projecto de teste:** `demo-marshipping-crm`
 **Base de código:** clone local isolado de `yuriolim-lab/marshipping-crm`
 
 ## 1. Ambiente utilizado
@@ -13,25 +14,39 @@
 | Node.js | 25.6.0 |
 | npm | 11.8.0 |
 | Firebase CLI | 14.22.0 |
-| Firebase JS SDK | 13.5.1 |
+| Firebase JS SDK (testes) | 13.5.1 |
 | @firebase/rules-unit-testing | 6.0.0 |
+| Playwright | 1.66.1 |
+| Google Chrome | 159.0.8154.107 |
 | Project ID do emulador | `demo-marshipping-crm` |
 | Firestore Emulator | `127.0.0.1:8180` |
 | Auth Emulator | `127.0.0.1:9199` |
 
-O Firebase CLI 16.0.1 foi inicialmente instalado, mas recusou arrancar com JDK 21 por exigir Java 25. Foi substituído por Firebase CLI 14.22.0, que permitiu iniciar os emuladores com o JDK 21 instalado. A porta 8080 estava ocupada por um serviço local (`AgentService.exe`); a configuração do emulador foi ajustada para a porta 8180. A porta Auth foi definida como 9199.
+O Firebase CLI 16.0.1 foi inicialmente instalado, mas recusou arrancar com JDK 21 por exigir Java 25. Foi substituído por Firebase CLI 14.22.0, compatível com o JDK 21 instalado. A porta 8080 estava ocupada por um serviço local (`AgentService.exe`); a configuração do Firestore Emulator utiliza a porta 8180.
 
 ## 2. Isolamento e protecção de produção
 
-- Os testes foram executados com `--project demo-marshipping-crm`.
+- Todos os testes foram executados com `--project demo-marshipping-crm`.
 - O Firebase CLI identificou o projecto como **demo project** e informou que tentativas de acesso a serviços não emulados falhariam.
-- O teste utilizou Firestore Emulator e Auth Emulator locais.
-- Não foi utilizado o Project ID real `marshipping-crm`.
-- Não foi utilizada configuração Web real nem credencial de serviço.
+- O Auth Emulator e o Firestore Emulator foram utilizados para os fluxos de autenticação e persistência.
+- O modo de emulador na aplicação exige simultaneamente o parâmetro `?emulator=1`, hostname local (`localhost` ou `127.0.0.1`) e Project ID `demo-marshipping-crm`.
+- O ficheiro `firebase-config.js` local contém apenas valores fictícios e está excluído do Git por `.gitignore`.
+- Não foi utilizado o Project ID real `marshipping-crm`, configuração Web real ou credencial de serviço.
 - Não foi executado `firebase deploy`.
 - Não foram alterados dados Firebase de produção nem a branch `main`.
 
-## 3. Resultados dos testes de autorização
+## 3. Resultados consolidados
+
+| Suite | Testes | Aprovados | Falhas |
+|---|---:|---:|---:|
+| Verificações estáticas | 14 | 14 | 0 |
+| Firestore Security Rules Emulator | 10 | 10 | 0 |
+| Integração funcional em Chrome | 10 | 10 | 0 |
+| **Total** | **34** | **34** | **0** |
+
+O comando consolidado `npm run test:all` executa as três suites em sequência e terminou com código de saída 0.
+
+## 4. Testes de regras Firestore
 
 | # | Cenário | Resultado |
 |---:|---|---|
@@ -40,30 +55,68 @@ O Firebase CLI 16.0.1 foi inicialmente instalado, mas recusou arrancar com JDK 2
 | 3 | Perfil pendente/inactivo não lê projectos nem tarefas | PASS |
 | 4 | Membro activo lê apenas tarefas atribuídas | PASS |
 | 5 | Membro actualiza apenas campos de progresso permitidos | PASS |
-| 6 | Manager administra projectos/tarefas, mas não aprova utilizadores | PASS |
+| 6 | Manager administra projectos/tarefas, mas não aprova utilizadores nem altera papéis | PASS |
 | 7 | Apenas admin aprova/promove utilizadores; não elimina o próprio perfil | PASS |
 | 8 | Utilizador altera apenas o próprio nome, não o papel nem o estado activo | PASS |
 | 9 | Relatórios pertencem ao utilizador autenticado e a tarefa atribuída | PASS |
 | 10 | Audit logs são criados pelo próprio, lidos por manager/admin e imutáveis | PASS |
 
-**Resultado final:** 10 testes executados, 10 aprovados, 0 falhas. Na execução consolidada, duração do conjunto de testes: aproximadamente 4,35 segundos. Processo de execução terminado com código de saída 0.
-
 As mensagens `PERMISSION_DENIED` no log correspondem às tentativas negativas deliberadas dos testes (operações que as regras devem bloquear). Não representam falhas de teste.
 
-## 4. Resultado dos testes estáticos
+## 5. Testes funcionais ponta a ponta
 
-Os 10 controlos estáticos anteriores foram mantidos e estão disponíveis em `security-static-tests.cjs`. O script verifica o fluxo de registo pendente, rejeição de perfis inexistentes/inactivos, restrições de actualização, imutabilidade dos audit logs e ligação de relatórios a tarefas atribuídas. Os 10 controlos estáticos também passaram na execução consolidada.
+O teste Playwright executou a aplicação num Google Chrome real, servida por um servidor HTTP temporário, e utilizou Auth Emulator e Firestore Emulator.
 
-## 5. Observações e limitações
+| # | Cenário | Resultado |
+|---:|---|---|
+| 1 | Registo através da interface cria perfil `member` com `active:false` | PASS |
+| 2 | Login de utilizador pendente é rejeitado antes do acesso ao CRM | PASS |
+| 3 | Login administrativo e carregamento do painel | PASS |
+| 4 | Criação de projecto e confirmação da persistência | PASS |
+| 5 | Aprovação administrativa de colaborador | PASS |
+| 6 | Criação e atribuição de tarefa | PASS |
+| 7 | Colaborador aceita tarefa, inicia execução e submete relatório | PASS |
+| 8 | Administrador valida relatório e KPI reflecte tarefa concluída | PASS |
+| 9 | Manager consulta equipa/KPIs sem controlos exclusivos de administrador | PASS |
+| 10 | Nenhum erro JavaScript não tratado no navegador | PASS |
 
-- A execução valida as regras Firestore no emulador; não equivale a um teste de integração com o Firebase real.
-- O Auth Emulator foi iniciado, mas a autenticação dos testes de regras foi simulada por `authenticatedContext` do pacote Rules Unit Testing. Não foi testado o fluxo completo de login/registo através do serviço Auth Emulator.
-- O ambiente local usa Node.js 25.6.0. Algumas dependências transitivas emitiram avisos de compatibilidade/depreciação durante a instalação; apesar disso, o Firebase CLI e os testes terminaram com sucesso. Recomenda-se usar uma versão LTS do Node.js suportada pelas dependências na configuração futura de CI.
-- A instalação das dependências de desenvolvimento reportou 22 vulnerabilidades no conjunto de ferramentas (15 moderadas, 6 altas e 1 crítica). A verificação `npm audit --omit=dev` encontrou **0 vulnerabilidades nas dependências de produção**. As dependências de desenvolvimento devem ser revistas antes de transformar este ambiente numa ferramenta de CI; não foi executado `npm audit fix --force` nem feita actualização automática potencialmente disruptiva.
-- Nenhuma regra foi alterada em resposta a estes testes, porque os 10 cenários definidos passaram.
+O teste funcional também confirmou a persistência dos registos relevantes directamente no Firestore Emulator.
 
-## 6. Estado da publicação
+Foi observado um pedido 404 não bloqueante do navegador para um recurso de ícone/fav icon não fornecido. Não foram observados erros JavaScript não tratados nem falhas nos fluxos funcionais.
+
+## 6. Ajustes efectuados na aplicação durante a Fase 2
+
+- Ligação explícita aos emuladores, protegida por parâmetro local e Project ID de demonstração.
+- Configuração fictícia local `firebase-config.js`, ignorada pelo Git.
+- Submissão do relatório e actualização do estado da tarefa agrupadas numa única operação Firestore `writeBatch`, evitando que um relatório seja criado sem a correspondente transição da tarefa.
+- Registo de auditoria acrescentado às alterações de papel, actualizações de projectos/tarefas e eliminação de projectos.
+- Testes estáticos adicionais para confirmar o isolamento do emulador, os registos de auditoria e a atomicidade da submissão do relatório.
+
+## 7. Dependências e riscos remanescentes
+
+- `npm audit --omit=dev`: **0 vulnerabilidades** nas dependências de produção.
+- `npm audit` completo: **22 vulnerabilidades** nas dependências de desenvolvimento (15 moderadas, 6 altas e 1 crítica). Não foi executado `npm audit fix --force` nem uma actualização automática potencialmente disruptiva.
+- Node.js 25.6.0 emitiu avisos de engine porque uma dependência transitiva (`superstatic`) declara suporte para Node 18, 20 e 22. Recomenda-se padronizar a ferramenta de desenvolvimento em Node.js 22 LTS e revalidar a suite.
+- A função de auditoria da aplicação trata falhas de escrita como best-effort (`console.warn`); por isso, um registo de auditoria pode não ser gravado mesmo que a operação principal tenha sido concluída. Antes de produção, avaliar se operações administrativas críticas devem ser atómicas com o respectivo registo de auditoria e gerar alerta operacional quando a escrita falhar.
+- A suite de regras usa `authenticatedContext` para simular identidades nas verificações de autorização; a suite funcional complementar testa o registo e login reais contra o Auth Emulator.
+- Os testes no emulador não substituem uma validação final controlada do projecto Firebase real, que permanece fora do âmbito desta fase.
+
+## 8. Comandos de reprodução
+
+Pré-requisitos: Node.js, npm, JDK 21 e Google Chrome instalado.
+
+```bash
+npm install
+npm run test:static
+npm run test:rules
+npm run test:functional
+npm run test:all
+```
+
+`npm run test:functional` inicia os emuladores e cria um servidor HTTP temporário automaticamente. Não necessita do ficheiro Firebase de produção nem de credenciais reais.
+
+## 9. Estado da publicação
 
 **Sem deploy. Sem merge para `main`. Sem alterações no Firebase real.**
 
-As configurações, dependências e testes deste relatório pertencem apenas ao clone de trabalho da branch `audit-remediation`.
+Os testes, dependências e configuração local pertencem ao clone de trabalho da branch `audit-remediation`. A versão candidata ainda requer revisão das vulnerabilidades de desenvolvimento, normalização do Node.js LTS e validação final antes de qualquer proposta de merge ou publicação.

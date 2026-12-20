@@ -1,6 +1,8 @@
 node_modules/
+firebase-config.js
 .firebase/
 firebase-debug.log
 firestore-debug.log
 ui-debug.log
 *.log
+tests/functional-failure.png

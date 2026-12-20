@@ -82,6 +82,7 @@ test('manager can administer projects and tasks but cannot approve users', async
     title: 'New task', assigneeId: 'member', createdBy: 'manager', status: 'accepted'
   }));
   await assertFails(updateDoc(doc(db, 'users/pending'), { active: true }));
+  await assertFails(updateDoc(doc(db, 'users/member'), { role: 'admin' }));
 });
 
 test('only admin can approve users; admin cannot delete its own profile', async () => {

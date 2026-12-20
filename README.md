@@ -61,18 +61,27 @@ Os pesos são configuráveis no código nesta versão inicial. A pontuação é 
 - Firestore Spark tem limites de utilização gratuitos. Consulte a página de preços/quotas Firebase antes de produção e active alertas de orçamento; não há garantia de uso ilimitado.
 - A pontuação KPI actual usa pesos fixos e qualidade inicial simplificada. Rever com a direcção antes de a usar para avaliação laboral, remuneração ou decisões disciplinares.
 
-## 8. Teste local da aplicação
-Como a aplicação usa módulos JavaScript e Firebase, sirva a pasta com um servidor HTTP local (não abra `index.html` directamente por `file://`). Exemplo: `python -m http.server 8000` e abra `http://localhost:8000`.
+## 8. Execução local da aplicação com emuladores
+A aplicação usa módulos JavaScript e Firebase. Para a servir, utilize um servidor HTTP local; não abra `index.html` directamente por `file://`.
 
-## 9. Testes locais de segurança Firestore
-Os testes automatizados de regras usam exclusivamente Firebase Emulator Suite e o projecto de demonstração `demo-marshipping-crm`. Não é necessário `firebase-config.js`, credencial de serviço ou acesso ao projecto Firebase real.
+A ligação aos emuladores só é activada quando se verificam simultaneamente três condições: parâmetro `?emulator=1`, hostname local (`localhost` ou `127.0.0.1`) e Project ID `demo-marshipping-crm`. O ficheiro `firebase-config.js` usado nos testes é local, contém apenas valores fictícios e está excluído do Git através do `.gitignore`. O teste funcional cria-o automaticamente a partir de `firebase-config.emulator.example.js` quando ainda não existe. Para abrir a aplicação manualmente, copie esse exemplo para `firebase-config.js`. Não o publique nem substitua a configuração Firebase real por estes valores.
 
-Pré-requisitos: Node.js compatível, npm e JDK 21. Instale as dependências de desenvolvimento com `npm install` e execute:
+Para abrir manualmente a aplicação no modo de teste:
+1. Inicie os emuladores com `npx firebase emulators:start --only firestore,auth --project demo-marshipping-crm`.
+2. Noutro terminal, execute `python -m http.server 8000`.
+3. Abra `http://localhost:8000/?emulator=1`.
 
-```bash
-npm test
-```
+## 9. Testes automatizados de segurança e integração
+Os testes usam exclusivamente Firebase Emulator Suite com o projecto de demonstração `demo-marshipping-crm`. Não requerem credenciais do projecto real, nem acesso ao Firebase de produção.
 
-O comando executa primeiro os testes estáticos e depois os testes de autorização no Firestore Emulator. O Auth Emulator também é iniciado para manter o ambiente de autenticação local. Portas locais configuradas: Firestore `8180`, Auth `9199`. Se uma porta estiver ocupada, altere apenas a configuração local em `firebase.json`.
+Pré-requisitos: Node.js, npm, JDK 21 e Google Chrome instalado. Instale as dependências com `npm install`.
 
-**Importante:** não execute `firebase deploy` durante a auditoria. Os testes não publicam regras nem alteram dados de produção. Consulte `SECURITY-TEST-RESULTS.md` para o resultado registado desta execução.
+- `npm run test:static` — verificações estáticas do código e das regras.
+- `npm run test:rules` — testes de autorização Firestore com Auth e Firestore Emulators.
+- `npm run test:functional` — teste de ponta a ponta com Chrome/Playwright; inicia os emuladores e um servidor HTTP temporário.
+- `npm test` — testes estáticos e testes das regras.
+- `npm run test:all` — executa a suite completa, incluindo a validação funcional.
+
+Portas locais: Firestore `8180`, Auth `9199`. Se uma porta estiver ocupada, altere apenas a configuração local em `firebase.json`.
+
+**Importante:** não execute `firebase deploy` durante a auditoria. Os testes não publicam regras, não fazem merge e não alteram dados de produção. Consulte `SECURITY-TEST-RESULTS.md` para os resultados da execução consolidada.
