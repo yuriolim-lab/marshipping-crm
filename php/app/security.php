@@ -65,3 +65,8 @@ function crm_audit(PDO $db, ?array $actor, string $event, string $target, ?strin
         $after === null ? null : json_encode($after, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
     ]);
 }
+
+function crm_notify_user(PDO $db,int $userId,string $type,string $title,string $message,string $targetType, int $targetId): void {
+    $q=$db->prepare('INSERT INTO notifications(user_id,type,title,message,target_type,target_id) SELECT id,?,?,?,?,? FROM users WHERE id=? AND active=1');
+    $q->execute([$type,$title,$message,$targetType,$targetId,$userId]);
+}
