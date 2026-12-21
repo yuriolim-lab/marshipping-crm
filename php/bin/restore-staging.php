@@ -16,7 +16,7 @@ if(!is_array($manifest)||!hash_equals((string)($manifest['sha256']??''),hash_fil
  fwrite(STDERR,"Backup checksum/manifest validation failed.\n");exit(2);
 }
 $defaults=tempnam(sys_get_temp_dir(),'crm-db-');file_put_contents($defaults,"[client]\nhost=".str_replace(["\n","\r"],'',$host)."\nport=".(int)$port."\nuser=".str_replace(["\n","\r"],'',$user)."\npassword=".str_replace(["\n","\r"],'',$password)."\n");chmod($defaults,0600);
-$proc=proc_open(['mysql','--defaults-extra-file='.$defaults,'--database='.$name],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);
+$proc=proc_open(['mysql','--defaults-extra-file='.$defaults,'--skip-ssl','--database='.$name],[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']],$pipes);
 if(!is_resource($proc)){unlink($defaults);fwrite(STDERR,"Cannot start mysql client.\n");exit(2);}
 $gz=gzopen($real,'rb');while(!gzeof($gz)){$chunk=gzread($gz,1024*1024);if($chunk===false)break;fwrite($pipes[0],$chunk);}gzclose($gz);fclose($pipes[0]);
 $out=stream_get_contents($pipes[1]);fclose($pipes[1]);$err=stream_get_contents($pipes[2]);fclose($pipes[2]);$code=proc_close($proc);unlink($defaults);
