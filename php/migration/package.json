@@ -1,0 +1,11 @@
+{
+  "name": "marshipping-crm-firebase-migration",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "export": "node firebase-export.mjs"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}
