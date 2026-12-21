@@ -16,6 +16,51 @@ function showList(id,rows,render){
  if(!rows||!rows.length){el.textContent='Sem registos.';return;}
  rows.forEach(item=>{const p=document.createElement('p');p.textContent=render(item);el.append(p);});
 }
+function actionButton(label,handler){
+ const button=document.createElement('button');button.type='button';button.textContent=label;
+ button.addEventListener('click',handler);return button;
+}
+function showUsers(rows){
+ const el=document.getElementById('users');el.replaceChildren();
+ if(!rows.length){el.textContent='Sem utilizadores.';return;}
+ rows.forEach(u=>{
+  const row=document.createElement('p');row.textContent=u.name+' · '+u.email+' · '+u.role+' · '+(u.active?'Activo':'Inactivo')+(u.must_change_password?' · alteração de palavra-passe pendente':' ');
+  if(u.id!==currentUser.id && !(u.role==='admin'&&u.active && rows.filter(x=>x.role==='admin'&&x.active).length===1)){
+   row.append(document.createTextNode(' '),actionButton(u.active?'Desactivar':'Activar',async()=>{
+    try{await api('api/users/'+u.id+'/status',{method:'PATCH',body:JSON.stringify({active:!u.active})});await load();}
+    catch(e){alert(e.message);}
+   }));
+  }
+  el.append(row);
+ });
+}
+function showOffers(rows){
+ const el=document.getElementById('offers');el.replaceChildren();
+ if(!rows.length){el.textContent='Sem ofertas.';return;}
+ rows.forEach(o=>{
+  const row=document.createElement('p');
+  row.textContent=o.reference_code+' · '+(o.client_name||'Cliente')+' · '+o.quantity+' '+o.unit+' · '+o.currency+' '+o.unit_price+' · '+o.approval_status+' ';
+  if(o.approval_status==='draft' && (Number(o.created_by)===Number(currentUser.id)||['admin','manager'].includes(currentUser.role))){
+   row.append(actionButton('Submeter para aprovação',async()=>{try{await api('api/offers/'+o.id+'/submit-approval',{method:'POST',body:'{}'});await load();}catch(e){alert(e.message);}}));
+  } else if(o.approval_status==='pending_manager'&&currentUser.role==='manager'){
+   row.append(actionButton('Aprovar etapa 1',async()=>{try{await api('api/offers/'+o.id+'/approval',{method:'POST',body:JSON.stringify({decision:'approve'})});await load();}catch(e){alert(e.message);}}));
+   row.append(actionButton('Rejeitar',async()=>{try{await api('api/offers/'+o.id+'/approval',{method:'POST',body:JSON.stringify({decision:'reject'})});await load();}catch(e){alert(e.message);}}));
+  } else if(o.approval_status==='pending_admin'&&currentUser.role==='admin'){
+   row.append(actionButton('Aprovar etapa 2',async()=>{try{await api('api/offers/'+o.id+'/approval',{method:'POST',body:JSON.stringify({decision:'approve'})});await load();}catch(e){alert(e.message);}}));
+   row.append(actionButton('Rejeitar',async()=>{try{await api('api/offers/'+o.id+'/approval',{method:'POST',body:JSON.stringify({decision:'reject'})});await load();}catch(e){alert(e.message);}}));
+  }
+  el.append(row);
+ });
+}
+function showNotifications(rows){
+ const el=document.getElementById('notifications');el.replaceChildren();
+ if(!rows.length){el.textContent='Sem notificações.';return;}
+ rows.forEach(n=>{
+  const row=document.createElement('p');row.textContent=(n.read_at?'[Lida] ':'[Nova] ')+n.title+' — '+n.message+' ';
+  if(!n.read_at)row.append(actionButton('Marcar como lida',async()=>{try{await api('api/notifications/'+n.id+'/read',{method:'POST',body:'{}'});await load();}catch(e){alert(e.message);}}));
+  el.append(row);
+ });
+}
 async function load(){
  try{
   const me=await api('api/auth/me');currentUser=me.user;csrf=me.csrf_token;sessionStorage.setItem('crm_csrf',csrf);
@@ -27,11 +72,11 @@ async function load(){
    ['clients','api/clients',x=>x.legal_name+' · '+(x.country||'')],
    ['products','api/products',x=>x.code+' — '+x.name+' ('+x.unit+')'],
    ['opportunities','api/opportunities',x=>x.reference_code+' · '+x.type+' · '+(x.product_name||'Produto por definir')+' · '+x.stage],
-   ['offers','api/offers',x=>x.reference_code+' · '+(x.client_name||'Cliente')+' · '+x.quantity+' '+x.unit+' · '+x.currency+' '+x.unit_price+' · '+x.approval_status],
-   ['notifications','api/notifications',x=>(x.read_at?'[Lida] ':'[Nova] ')+x.title+' — '+x.message]
+   ['offers','api/offers',null],
+   ['notifications','api/notifications',null]
   ];
-  await Promise.all(requests.map(async ([id,path,render])=>{try{const r=await api(path);showList(id,r.data,render);}catch(e){document.getElementById(id).textContent=e.message;}}));
-  if(currentUser.role==='admin'){try{const r=await api('api/users');showList('users',r.data,x=>x.name+' · '+x.email+' · '+x.role+' · '+(x.active?'Activo':'Inactivo')+(x.must_change_password?' · alteração de palavra-passe pendente':''));}catch(e){document.getElementById('users').textContent=e.message;}}
+  await Promise.all(requests.map(async ([id,path,render])=>{try{const r=await api(path);if(id==='offers')showOffers(r.data);else if(id==='notifications')showNotifications(r.data);else showList(id,r.data,render);}catch(e){document.getElementById(id).textContent=e.message;}}));
+  if(currentUser.role==='admin'){try{const r=await api('api/users');showUsers(r.data);}catch(e){document.getElementById('users').textContent=e.message;}}
   else {document.getElementById('users').textContent='A gestão de utilizadores está reservada ao Administrador.';document.getElementById('new-user').hidden=true;}
   if(!['admin','manager'].includes(currentUser.role)){['new-project','new-client','new-product','new-user'].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=true;});}
  }catch(e){if(e.message==='password_change_required'){document.querySelector('#password-gate').hidden=false;document.querySelector('#workspace').hidden=true;return;}location.href='login.html';}
