@@ -60,9 +60,6 @@ function crm_set_user_active(PDO $db,array $actor,int $id,bool $active): array {
     return ['id'=>$id,'active'=>$active];
 }
 
-<?php
-declare(strict_types=1);
-
 function crm_list_client_contacts(PDO $db,int $clientId): array {
     $q=$db->prepare('SELECT id,client_id,name,position,email,phone,is_primary,created_at FROM client_contacts WHERE client_id=? ORDER BY is_primary DESC,name');
     $q->execute([$clientId]);return $q->fetchAll();
