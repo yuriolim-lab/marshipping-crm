@@ -35,12 +35,12 @@ try{
  $seq=[];
  foreach(records($dir.'/projects.ndjson') as $r){
   $d=$r['data'];$created=(string)($d['createdBy']??'');$creator=$uidMap[$created]??$firstUser;$year=(int)(substr((string)($d['startDate']??$d['createdAt']??date('Y')),0,4));if($year<2000||$year>2100)$year=(int)date('Y');
-  $rawCode=strtoupper(trim((string)($d['code']??'')));$type='OPS';$code='';$sequenceNo=0;
-  if(preg_match('/^MTS-([A-Z]+)-(20[0-9]{2})-([0-9]{1,8})$/',$rawCode,$m)){$type=$m[1];$year=(int)$m[2];$sequenceNo=(int)$m[3];$code=sprintf('MTS-%s-%d-%04d',$type,$year,$sequenceNo);$seq[$type.':'.$year]=max($seq[$type.':'.$year]??0,$sequenceNo);}
+  $rawCode=strtoupper(trim((string)($d['code']??'')));$legacyReference=trim((string)($d['code']??''))?:null;$type='OPS';$code='';$sequenceNo=0;
+  if(preg_match('/^MTS-([A-Z]+)-(20[0-9]{2})-([0-9]{1,8})$/',$rawCode,$m)){$type=$m[1];$year=(int)$m[2];$sequenceNo=(int)$m[3];$code=sprintf('MTS-%s-%d-%04d',$type,$year,$sequenceNo);$legacyReference=null;$seq[$type.':'.$year]=max($seq[$type.':'.$year]??0,$sequenceNo);}
   else{$key=$type.':'.$year;$seq[$key]=($seq[$key]??0)+1;$sequenceNo=$seq[$key];$code=sprintf('MTS-LEGACY-%d-%04d',$year,$sequenceNo);}
   $state=statusValue($d['status']??'active',['active','paused','completed','draft','rejected'],'active');
-  $q=$db->prepare("INSERT INTO projects(code,type,year,sequence_no,name,firebase_id,description,status,approval_status,owner_id,created_by,start_date,due_date,created_at) VALUES(?,?,?,?,?,?,?,?,'approved',?,?,?,?,COALESCE(?,NOW())) ON DUPLICATE KEY UPDATE name=VALUES(name),description=VALUES(description),status=VALUES(status)");
-  $q->execute([$code,$type,$year,$sequenceNo,trim((string)($d['name']??'Projecto importado'))?:'Projecto importado',$r['id'],trim((string)($d['description']??''))?:null,$state,$uidMap[$created]??$creator,$creator,dateOnly($d['startDate']??null),dateOnly($d['dueDate']??null),dt($d['createdAt']??null)]);
+  $q=$db->prepare("INSERT INTO projects(code,type,year,sequence_no,name,firebase_id,legacy_reference,description,status,approval_status,owner_id,created_by,start_date,due_date,created_at) VALUES(?,?,?,?,?,?,?,?,?,'approved',?,?,?,?,COALESCE(?,NOW())) ON DUPLICATE KEY UPDATE name=VALUES(name),legacy_reference=VALUES(legacy_reference),description=VALUES(description),status=VALUES(status)");
+  $q->execute([$code,$type,$year,$sequenceNo,trim((string)($d['name']??'Projecto importado'))?:'Projecto importado',$r['id'],$legacyReference,trim((string)($d['description']??''))?:null,$state,$uidMap[$created]??$creator,$creator,dateOnly($d['startDate']??null),dateOnly($d['dueDate']??null),dt($d['createdAt']??null)]);
   $q=$db->prepare('SELECT id FROM projects WHERE firebase_id=?');$q->execute([$r['id']]);$projectMap[$r['id']]=(int)$q->fetchColumn();$counts['projects']++;
  }
  foreach(records($dir.'/tasks.ndjson') as $r){
