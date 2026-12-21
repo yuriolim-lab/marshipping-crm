@@ -84,6 +84,7 @@ try{
  }
  $profilesWithoutAuth=array_values(array_diff(array_keys($profileUids),array_keys($authIds)));
  $authWithoutProfile=array_values(array_diff(array_keys($authIds),array_keys($profileUids)));
+ if($mode==='apply'&&($profilesWithoutAuth||$authWithoutProfile||$emailMismatches))throw new RuntimeException('Firebase Auth reconciliation has unresolved identity mismatches; apply blocked.');
  $targetCounts=[];foreach(['users'=>['users','firebase_uid'],'projects'=>['projects','firebase_id'],'tasks'=>['tasks','firebase_id'],'reports'=>['task_reports','firebase_id'],'auditLogs'=>['audit_logs','firebase_id']] as $label=>[$table,$column]){$targetCounts[$label]=(int)$db->query("SELECT COUNT(*) FROM $table WHERE $column IS NOT NULL")->fetchColumn();if($targetCounts[$label]!==$counts[$label])throw new RuntimeException('Target reconciliation mismatch for '.$label.': expected '.$counts[$label].', found '.$targetCounts[$label]);}
  if($mode==='dry-run'){$db->rollBack();}else{$db->commit();}
 } catch(Throwable $e){if($db->inTransaction())$db->rollBack();fwrite(STDERR,"Migration failed: ".$e->getMessage()."\n");exit(1);}
