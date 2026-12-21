@@ -1,0 +1,74 @@
+<?php
+declare(strict_types=1);
+if(PHP_SAPI!=='cli'){fwrite(STDERR,"CLI only.\n");exit(2);}
+$name=getenv('DB_NAME')?:'';$user=getenv('DB_USER')?:'';$password=getenv('DB_PASSWORD')?:'';
+if(getenv('CRM_MIGRATION_TARGET')!=='staging'||!in_array(getenv('CRM_MIGRATION_MODE'),['dry-run','apply'],true)||!in_array(getenv('CRM_MIGRATION_CONFIRM'),['DRY_RUN_STAGING','APPLY_STAGING_IMPORT'],true)||!preg_match('/^[A-Za-z0-9_]+_(staging|test)$/',$name)){
+ fwrite(STDERR,"Blocked: explicitly select staging/test database, mode and confirmation token.\n");exit(2);
+}
+$mode=getenv('CRM_MIGRATION_MODE');
+$dir=realpath($argv[1]??'');
+if(!$dir||!is_file($dir.'/manifest.json')){fwrite(STDERR,"Export directory with manifest.json required.\n");exit(2);}
+$manifest=json_decode((string)file_get_contents($dir.'/manifest.json'),true);
+if(!is_array($manifest)||($manifest['format']??'')!=='ndjson-v1'||($manifest['source']??'')!=='Cloud Firestore'){fwrite(STDERR,"Unsupported export manifest.\n");exit(2);}
+$db=new PDO(sprintf('mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',getenv('DB_HOST')?:'127.0.0.1',getenv('DB_PORT')?:'3306',$name),$user,$password,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC,PDO::ATTR_EMULATE_PREPARES=>false]);
+function records(string $path): Generator {
+ if(!is_file($path))throw new RuntimeException("Missing export file: ".basename($path));
+ $h=fopen($path,'rb');if(!$h)throw new RuntimeException('Cannot read export file');
+ try{while(($line=fgets($h))!==false){if(trim($line)==='')continue;$row=json_decode($line,true,512,JSON_THROW_ON_ERROR);if(!is_array($row)||!isset($row['id'])||!is_array($row['data']??null))throw new RuntimeException('Invalid NDJSON document record');yield $row;}}finally{fclose($h);}
+}
+function dt($v): ?string {if(!$v)return null;try{return (new DateTimeImmutable((string)$v))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');}catch(Throwable){return null;}}
+function dateOnly($v): ?string {if(!$v)return null;try{return (new DateTimeImmutable((string)$v))->format('Y-m-d');}catch(Throwable){return null;}}
+function statusValue($v,$allowed,$fallback){return in_array($v,$allowed,true)?$v:$fallback;}
+$counts=['users'=>0,'projects'=>0,'tasks'=>0,'reports'=>0,'auditLogs'=>0];$uidMap=[];$projectMap=[];$taskMap=[];
+$db->beginTransaction();
+try{
+ $firstUser=null;
+ foreach(records($dir.'/users.ndjson') as $r){
+  $d=$r['data'];$uid=(string)($d['uid']??$r['id']);$email=strtolower(trim((string)($d['email']??'')));$display=trim((string)($d['name']??$email));
+  if($uid===''||!filter_var($email,FILTER_VALIDATE_EMAIL))continue;
+  $role=statusValue($d['role']??'member',['admin','manager','member'],'member');
+  $q=$db->prepare('INSERT INTO users(firebase_uid,name,email,password_hash,must_change_password,role,active,created_at) VALUES(?,?,?,NULL,1,?,0,COALESCE(?,NOW())) ON DUPLICATE KEY UPDATE name=VALUES(name),email=VALUES(email),role=VALUES(role)');
+  $q->execute([$uid,$display?:$email,$email,$role,dt($d['createdAt']??null)]);
+  $q=$db->prepare('SELECT id FROM users WHERE firebase_uid=?');$q->execute([$uid]);$id=(int)$q->fetchColumn();$uidMap[$uid]=$id;$firstUser??=$id;$counts['users']++;
+ }
+ if(!$firstUser)throw new RuntimeException('No valid Firebase users found; import stopped.');
+ $seq=[];
+ foreach(records($dir.'/projects.ndjson') as $r){
+  $d=$r['data'];$created=(string)($d['createdBy']??'');$creator=$uidMap[$created]??$firstUser;$year=(int)(substr((string)($d['startDate']??$d['createdAt']??date('Y')),0,4));if($year<2000||$year>2100)$year=(int)date('Y');
+  $rawCode=strtoupper(trim((string)($d['code']??'')));$type='OPS';$code='';
+  if(preg_match('/^MTS-([A-Z]+)-(20[0-9]{2})-([0-9]{1,8})$/',$rawCode,$m)){$type=$m[1];$year=(int)$m[2];$number=(int)$m[3];$code=sprintf('MTS-%s-%d-%04d',$type,$year,$number);$seq[$type.':'.$year]=max($seq[$type.':'.$year]??0,$number);}
+  else{$key=$type.':'.$year;$seq[$key]=($seq[$key]??0)+1;$code=sprintf('MTS-LEGACY-%d-%04d',$year,$seq[$key]);}
+  $state=statusValue($d['status']??'active',['active','paused','completed','draft','rejected'],'active');
+  $q=$db->prepare("INSERT INTO projects(code,type,year,sequence_no,name,firebase_id,description,status,approval_status,owner_id,created_by,start_date,due_date,created_at) VALUES(?,?,?,?,?,?,?,?,'approved',?,?,?,?,COALESCE(?,NOW())) ON DUPLICATE KEY UPDATE name=VALUES(name),description=VALUES(description),status=VALUES(status)");
+  $q->execute([$code,$type,$year,$seq[$type.':'.$year]??1,trim((string)($d['name']??'Projecto importado'))?:'Projecto importado',$r['id'],trim((string)($d['description']??''))?:null,$state,$uidMap[$created]??$creator,$creator,dateOnly($d['startDate']??null),dateOnly($d['dueDate']??null),dt($d['createdAt']??null)]);
+  $q=$db->prepare('SELECT id FROM projects WHERE firebase_id=?');$q->execute([$r['id']]);$projectMap[$r['id']]=(int)$q->fetchColumn();$counts['projects']++;
+ }
+ foreach(records($dir.'/tasks.ndjson') as $r){
+  $d=$r['data'];$pid=$projectMap[(string)($d['projectId']??'')]??null;if(!$pid)continue;
+  $creator=$uidMap[(string)($d['createdBy']??'')]??$firstUser;$assignee=$uidMap[(string)($d['assigneeId']??'')]??null;
+  $state=(string)($d['status']??'pending');if($state==='progress')$state='in_progress';if($state==='rejected')$state='in_progress';
+  $state=statusValue($state,['pending','accepted','in_progress','submitted','completed'],'pending');
+  $q=$db->prepare('INSERT INTO tasks(project_id,title,firebase_id,description,assignee_id,created_by,status,priority,due_date,accepted_at,started_at,submitted_at,completed_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(?,NOW())) ON DUPLICATE KEY UPDATE title=VALUES(title),description=VALUES(description),status=VALUES(status),assignee_id=VALUES(assignee_id)');
+  $q->execute([$pid,trim((string)($d['title']??'Tarefa importada'))?:'Tarefa importada',$r['id'],trim((string)($d['description']??''))?:null,$assignee,$creator,statusValue($d['priority']??'normal',['low','normal','high','urgent'],'normal'),$state,dateOnly($d['dueDate']??null),dt($d['acceptedAt']??null),dt($d['startedAt']??null),dt($d['submittedAt']??null),dt($d['completedAt']??null),dt($d['createdAt']??null)]);
+  $q=$db->prepare('SELECT id FROM tasks WHERE firebase_id=?');$q->execute([$r['id']]);$taskMap[$r['id']]=(int)$q->fetchColumn();$counts['tasks']++;
+ }
+ foreach(records($dir.'/reports.ndjson') as $r){
+  $d=$r['data'];$tid=$taskMap[(string)($d['taskId']??'')]??null;$pid=$projectMap[(string)($d['projectId']??'')]??null;$uid=$uidMap[(string)($d['userId']??'')]??null;if(!$tid||!$pid||!$uid)continue;
+  $body=trim((string)($d['summary']??''));if(!empty($d['blockers']))$body.="\n\nImpedimentos: ".$d['blockers'];if(!empty($d['nextSteps']))$body.="\n\nPróximos passos: ".$d['nextSteps'];if($body==='')$body='Relatório importado do Firebase.';
+  $review=statusValue($d['reviewStatus']??'pending',['pending','approved','returned'],'pending');$reviewer=$uidMap[(string)($d['validatedBy']??'')]??null;
+  $q=$db->prepare('INSERT INTO task_reports(task_id,firebase_id,project_id,user_id,body,hours,review_status,reviewed_by,submitted_at,reviewed_at) VALUES(?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE body=VALUES(body),hours=VALUES(hours),review_status=VALUES(review_status)');
+  $q->execute([$tid,$r['id'],$pid,$uid,$body,isset($d['actualHours'])?(float)$d['actualHours']:null,$review,$reviewer,dt($d['createdAt']??null)??gmdate('Y-m-d H:i:s'),$reviewer?dt($d['validatedAt']??null):null]);$counts['reports']++;
+ }
+ foreach(records($dir.'/auditLogs.ndjson') as $r){
+  $d=$r['data'];$actor=$uidMap[(string)($d['userId']??'')]??null;$payload=['description'=>(string)($d['description']??'')];
+  $q=$db->prepare('INSERT INTO audit_logs(event_type,firebase_id,actor_id,actor_role,target_type,target_id,after_json,created_at) VALUES(?,?,?,NULL,\'legacy\',?,?,COALESCE(?,NOW())) ON DUPLICATE KEY UPDATE after_json=VALUES(after_json)');
+  $q->execute([substr((string)($d['type']??'legacy.event'),0,80),$r['id'],$actor,$r['id'],json_encode($payload,JSON_UNESCAPED_UNICODE),dt($d['createdAt']??null)]);$counts['auditLogs']++;
+ }
+ $db->commit();
+ if($mode==='dry-run'){$db->exec('ROLLBACK');}
+} catch(Throwable $e){if($db->inTransaction())$db->rollBack();fwrite(STDERR,"Migration failed: ".$e->getMessage()."\n");exit(1);}
+$result=['target_database'=>$name,'mode'=>$mode,'processed_counts'=>$counts,'completed_at'=>gmdate('c'),'notes'=>['Imported Firebase users are intentionally inactive with no password hash until an administrator issues new temporary credentials.','Legacy projects are marked approved to preserve existing operational continuity; confirm this policy before staging sign-off.','Firestore document IDs are stored in firebase_id columns for idempotent re-runs.']];
+if($mode==='dry-run')$result['result']='dry-run completed; transaction rolled back';
+else $result['result']='staging import committed';
+file_put_contents($dir.'/mariadb-import-result.json',json_encode($result,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES)."\n",LOCK_EX);
+echo json_encode($result,JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES)."\n";
