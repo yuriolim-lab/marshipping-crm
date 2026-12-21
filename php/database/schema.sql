@@ -98,6 +98,7 @@ CREATE TABLE IF NOT EXISTS projects (
   sequence_no INT UNSIGNED NOT NULL,
   name VARCHAR(200) NOT NULL,
   firebase_id VARCHAR(128) NULL,
+  legacy_reference VARCHAR(100) NULL,
   client_id BIGINT UNSIGNED NULL,
   description TEXT NULL,
   status VARCHAR(32) NOT NULL DEFAULT 'draft',
