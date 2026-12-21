@@ -93,6 +93,7 @@ function crm_decide_offer(PDO $db,array $user,int $id,string $decision,string $c
         elseif($stage===1){$state='pending_admin';$db->prepare("UPDATE offers SET approval_status='pending_admin' WHERE id=?")->execute([$id]);$db->prepare("INSERT INTO approvals(entity_type,entity_id,stage,requested_by,status) VALUES('offer',?,2,?,'pending')")->execute([$id,$o['created_by']]);crm_notify_roles($db,['admin'],'approval_required','Oferta para aprovação final','Uma oferta aguarda aprovação final do administrador.','offer',$id);}
         else{$state='approved';$db->prepare("UPDATE offers SET approval_status='approved',status='approved' WHERE id=?")->execute([$id]);}
         crm_audit($db,$user,'offer.approval.'.$decision,'offer',(string)$id,null,['stage'=>$stage,'approval_status'=>$state]);
+        crm_notify_user($db,(int)$o['created_by'],'offer_approval_update','Actualização da oferta','Foi registada uma decisão sobre a sua oferta.','offer',$id);
         crm_notify_roles($db,[$stage===1?'admin':'manager'],'approval_update','Decisão de aprovação','Foi registada uma decisão numa oferta.','offer',$id);
         $db->commit();return ['id'=>$id,'approval_status'=>$state];
     } catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
