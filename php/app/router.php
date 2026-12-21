@@ -32,11 +32,17 @@ function crm_route(array $services): never {
         crm_require_role(['admin','manager']);$in=crm_input();
         crm_json(200,['data'=>crm_decide_project($db,$user,(int)$m[1],(string)($in['decision']??''),(string)($in['comment']??''))]);
     }
+    if(preg_match('#^/api/tasks/(\\d+)/reports$#',$path,$m)&&$method==='GET') crm_json(200,['data'=>crm_list_task_reports($db,$user,(int)$m[1])]);
     if($path==='/api/tasks'&&$method==='GET') crm_json(200,['data'=>crm_list_tasks($db,$user)]);
     if($path==='/api/tasks'&&$method==='POST') crm_json(201,['data'=>crm_create_task($db,$user,crm_input())]);
     if(preg_match('#^/api/tasks/(\d+)/(accept|start|submit|review)$#',$path,$m)&&$method==='POST')
         crm_json(200,['data'=>crm_task_transition($db,$user,(int)$m[1],$m[2],crm_input())]);
 
+    if(preg_match('#^/api/clients/(\\d+)/contacts$#',$path,$m)&&$method==='GET') crm_json(200,['data'=>crm_list_client_contacts($db,(int)$m[1])]);
+    if(preg_match('#^/api/clients/(\\d+)/contacts$#',$path,$m)&&$method==='POST') crm_json(201,['data'=>crm_create_client_contact($db,$user,(int)$m[1],crm_input())]);
+    if($path==='/api/counterparties'&&$method==='GET') crm_json(200,['data'=>crm_list_counterparties($db)]);
+    if($path==='/api/counterparties'&&$method==='POST') crm_json(201,['data'=>crm_create_counterparty($db,$user,crm_input())]);
+    if(preg_match('#^/api/opportunities/(\\d+)/counterparties$#',$path,$m)&&$method==='POST') { $in=crm_input(); crm_json(200,['data'=>crm_link_opportunity_counterparty($db,$user,(int)$m[1],(int)($in['counterparty_id']??0))]); }
     if($path==='/api/clients'&&$method==='GET') crm_json(200,['data'=>crm_list_clients($db)]);
     if($path==='/api/clients'&&$method==='POST') crm_json(201,['data'=>crm_create_client($db,$user,crm_input())]);
     if($path==='/api/products'&&$method==='GET') crm_json(200,['data'=>crm_list_products($db)]);
