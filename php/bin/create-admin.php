@@ -13,5 +13,5 @@ if((int)$pdo->query('SELECT COUNT(*) FROM users')->fetchColumn()>0){fwrite(STDER
 $name=trim((string)getenv('CRM_ADMIN_NAME'));$email=strtolower(trim((string)getenv('CRM_ADMIN_EMAIL')));
 if(!filter_var($email,FILTER_VALIDATE_EMAIL)||$name===''){fwrite(STDERR,"Invalid administrator name or email.\n");exit(1);}
 $hash=password_hash((string)getenv('CRM_ADMIN_PASSWORD'),PASSWORD_DEFAULT);
-$s=$pdo->prepare("INSERT INTO users(name,email,password_hash,role,active) VALUES(?,?,?,'admin',1)");$s->execute([$name,$email,$hash]);
+$s=$pdo->prepare("INSERT INTO users(name,email,password_hash,must_change_password,role,active) VALUES(?,?,?,1,'admin',1)");$s->execute([$name,$email,$hash]);
 fwrite(STDOUT,"Initial administrator created. Clear the environment variables now.\n");
