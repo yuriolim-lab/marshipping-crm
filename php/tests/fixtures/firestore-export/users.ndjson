@@ -1,0 +1,3 @@
+{"id":"uid-admin","data":{"uid":"uid-admin","name":"Admin Fixture","email":"admin.fixture@example.test","role":"admin","active":true,"createdAt":"2026-12-01T10:00:00.000Z"}}
+{"id":"uid-manager","data":{"uid":"uid-manager","name":"Manager Fixture","email":"manager.fixture@example.test","role":"manager","active":true,"createdAt":"2026-12-01T10:00:00.000Z"}}
+{"id":"uid-member","data":{"uid":"uid-member","name":"Member Fixture","email":"member.fixture@example.test","role":"member","active":true,"createdAt":"2026-12-01T10:00:00.000Z"}}
