@@ -93,3 +93,5 @@ jobs:
           test "$(mariadb --skip-ssl -N -h 127.0.0.1 -P 3306 -uroot -proot marshipping_migration_test -e "SELECT COUNT(*) FROM task_reports")" -eq 1
           test "$(mariadb --skip-ssl -N -h 127.0.0.1 -P 3306 -uroot -proot marshipping_migration_test -e "SELECT COUNT(*) FROM audit_logs")" -eq 1
           test "$(mariadb --skip-ssl -N -h 127.0.0.1 -P 3306 -uroot -proot marshipping_migration_test -e "SELECT COUNT(*) FROM users WHERE active=0 AND password_hash IS NULL AND must_change_password=1")" -eq 3
+          test "$(mariadb --skip-ssl -N -h 127.0.0.1 -P 3306 -uroot -proot marshipping_migration_test -e "SELECT COUNT(*) FROM tasks WHERE progress_pct=100 AND estimated_hours=4 AND quality_score=5 AND validated_by IS NOT NULL")" -eq 1
+          test "$(mariadb --skip-ssl -N -h 127.0.0.1 -P 3306 -uroot -proot marshipping_migration_test -e "SELECT COUNT(*) FROM task_reports WHERE progress_pct=100 AND review_status='approved' AND reviewed_by IS NOT NULL")" -eq 1
