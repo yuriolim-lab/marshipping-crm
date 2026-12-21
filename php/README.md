@@ -35,7 +35,7 @@ The one-time CLI bootstrap at `php/bin/create-admin.php` creates the first admin
 - Restore replaces tables in the selected staging/test database. Never point it at production. Keep a separate off-server copy; encryption at rest and off-site retention must be configured before backups contain live confidential data.
 
 ## Firebase export and migration
-1. On a trusted local machine, install the Firebase Admin SDK with `npm install firebase-admin`.
+1. On a trusted local clone, install the pinned Firebase Admin SDK dependency with `npm install --prefix php/migration`.
 2. Obtain a Firebase service-account JSON through the approved Firebase IAM process. Store it locally only; never commit or upload it to GitHub or this repository.
 3. Set `FIREBASE_PROJECT_ID` and `GOOGLE_APPLICATION_CREDENTIALS` locally, then run `node php/migration/firebase-export.mjs /secure/path/firebase-export`.
 4. The exporter writes NDJSON for Firestore `users`, `projects`, `tasks`, `reports`, and `auditLogs`, plus a Firebase Authentication identity inventory. Passwords are not exported.
