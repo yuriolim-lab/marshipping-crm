@@ -35,12 +35,12 @@ try{
  $seq=[];
  foreach(records($dir.'/projects.ndjson') as $r){
   $d=$r['data'];$created=(string)($d['createdBy']??'');$creator=$uidMap[$created]??$firstUser;$year=(int)(substr((string)($d['startDate']??$d['createdAt']??date('Y')),0,4));if($year<2000||$year>2100)$year=(int)date('Y');
-  $rawCode=strtoupper(trim((string)($d['code']??'')));$type='OPS';$code='';
-  if(preg_match('/^MTS-([A-Z]+)-(20[0-9]{2})-([0-9]{1,8})$/',$rawCode,$m)){$type=$m[1];$year=(int)$m[2];$number=(int)$m[3];$code=sprintf('MTS-%s-%d-%04d',$type,$year,$number);$seq[$type.':'.$year]=max($seq[$type.':'.$year]??0,$number);}
-  else{$key=$type.':'.$year;$seq[$key]=($seq[$key]??0)+1;$code=sprintf('MTS-LEGACY-%d-%04d',$year,$seq[$key]);}
+  $rawCode=strtoupper(trim((string)($d['code']??'')));$type='OPS';$code='';$sequenceNo=0;
+  if(preg_match('/^MTS-([A-Z]+)-(20[0-9]{2})-([0-9]{1,8})$/',$rawCode,$m)){$type=$m[1];$year=(int)$m[2];$sequenceNo=(int)$m[3];$code=sprintf('MTS-%s-%d-%04d',$type,$year,$sequenceNo);$seq[$type.':'.$year]=max($seq[$type.':'.$year]??0,$sequenceNo);}
+  else{$key=$type.':'.$year;$seq[$key]=($seq[$key]??0)+1;$sequenceNo=$seq[$key];$code=sprintf('MTS-LEGACY-%d-%04d',$year,$sequenceNo);}
   $state=statusValue($d['status']??'active',['active','paused','completed','draft','rejected'],'active');
   $q=$db->prepare("INSERT INTO projects(code,type,year,sequence_no,name,firebase_id,description,status,approval_status,owner_id,created_by,start_date,due_date,created_at) VALUES(?,?,?,?,?,?,?,?,'approved',?,?,?,?,COALESCE(?,NOW())) ON DUPLICATE KEY UPDATE name=VALUES(name),description=VALUES(description),status=VALUES(status)");
-  $q->execute([$code,$type,$year,$seq[$type.':'.$year]??1,trim((string)($d['name']??'Projecto importado'))?:'Projecto importado',$r['id'],trim((string)($d['description']??''))?:null,$state,$uidMap[$created]??$creator,$creator,dateOnly($d['startDate']??null),dateOnly($d['dueDate']??null),dt($d['createdAt']??null)]);
+  $q->execute([$code,$type,$year,$sequenceNo,trim((string)($d['name']??'Projecto importado'))?:'Projecto importado',$r['id'],trim((string)($d['description']??''))?:null,$state,$uidMap[$created]??$creator,$creator,dateOnly($d['startDate']??null),dateOnly($d['dueDate']??null),dt($d['createdAt']??null)]);
   $q=$db->prepare('SELECT id FROM projects WHERE firebase_id=?');$q->execute([$r['id']]);$projectMap[$r['id']]=(int)$q->fetchColumn();$counts['projects']++;
  }
  foreach(records($dir.'/tasks.ndjson') as $r){
@@ -64,8 +64,8 @@ try{
   $q=$db->prepare('INSERT INTO audit_logs(event_type,firebase_id,actor_id,actor_role,target_type,target_id,after_json,created_at) VALUES(?,?,?,NULL,\'legacy\',?,?,COALESCE(?,NOW())) ON DUPLICATE KEY UPDATE after_json=VALUES(after_json)');
   $q->execute([substr((string)($d['type']??'legacy.event'),0,80),$r['id'],$actor,$r['id'],json_encode($payload,JSON_UNESCAPED_UNICODE),dt($d['createdAt']??null)]);$counts['auditLogs']++;
  }
- $db->commit();
- if($mode==='dry-run'){$db->exec('ROLLBACK');}
+ foreach($seq as $key=>$last){[$counterType,$counterYear]=explode(':',$key,2);$q=$db->prepare('INSERT INTO project_counters(type,year,last_number) VALUES(?,?,?) ON DUPLICATE KEY UPDATE last_number=GREATEST(last_number,VALUES(last_number))');$q->execute([$counterType,(int)$counterYear,$last]);}
+ if($mode==='dry-run'){$db->rollBack();}else{$db->commit();}
 } catch(Throwable $e){if($db->inTransaction())$db->rollBack();fwrite(STDERR,"Migration failed: ".$e->getMessage()."\n");exit(1);}
 $result=['target_database'=>$name,'mode'=>$mode,'processed_counts'=>$counts,'completed_at'=>gmdate('c'),'notes'=>['Imported Firebase users are intentionally inactive with no password hash until an administrator issues new temporary credentials.','Legacy projects are marked approved to preserve existing operational continuity; confirm this policy before staging sign-off.','Firestore document IDs are stored in firebase_id columns for idempotent re-runs.']];
 if($mode==='dry-run')$result['result']='dry-run completed; transaction rolled back';
