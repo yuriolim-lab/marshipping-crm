@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
 if(PHP_SAPI!=='cli'){fwrite(STDERR,"CLI only.\n");exit(2);}
-$name=getenv('DB_NAME')?:'';$user=getenv('DB_USER')?:'';$password=getenv('DB_PASSWORD')?:'';
-if(getenv('CRM_MIGRATION_TARGET')!=='staging'||!in_array(getenv('CRM_MIGRATION_MODE'),['dry-run','apply'],true)||!in_array(getenv('CRM_MIGRATION_CONFIRM'),['DRY_RUN_STAGING','APPLY_STAGING_IMPORT'],true)||!preg_match('/^[A-Za-z0-9_]+_(staging|test)$/',$name)){
+$name=getenv('DB_NAME')?:'';$user=getenv('DB_USER')?:'';$password=getenv('DB_PASSWORD')?:'';$mode=getenv('CRM_MIGRATION_MODE')?:'';$confirmation=getenv('CRM_MIGRATION_CONFIRM')?:'';
+$expectedConfirmation=$mode==='dry-run'?'DRY_RUN_STAGING':($mode==='apply'?'APPLY_STAGING_IMPORT':'');
+if(getenv('CRM_MIGRATION_TARGET')!=='staging'||!in_array($mode,['dry-run','apply'],true)||$confirmation!==$expectedConfirmation||!preg_match('/^[A-Za-z0-9_]+_(staging|test)$/',$name)){
  fwrite(STDERR,"Blocked: explicitly select staging/test database, mode and confirmation token.\n");exit(2);
 }
-$mode=getenv('CRM_MIGRATION_MODE');
 $dir=realpath($argv[1]??'');
 if(!$dir||!is_file($dir.'/manifest.json')){fwrite(STDERR,"Export directory with manifest.json required.\n");exit(2);}
 $manifest=json_decode((string)file_get_contents($dir.'/manifest.json'),true);
@@ -25,7 +25,7 @@ try{
  $firstUser=null;
  foreach(records($dir.'/users.ndjson') as $r){
   $d=$r['data'];$uid=(string)($d['uid']??$r['id']);$email=strtolower(trim((string)($d['email']??'')));$display=trim((string)($d['name']??$email));
-  if($uid===''||!filter_var($email,FILTER_VALIDATE_EMAIL))continue;
+  if($uid===''||!filter_var($email,FILTER_VALIDATE_EMAIL))throw new RuntimeException('Invalid Firebase user record: '.$r['id']);
   $role=statusValue($d['role']??'member',['admin','manager','member'],'member');
   $q=$db->prepare('INSERT INTO users(firebase_uid,name,email,password_hash,must_change_password,role,active,created_at) VALUES(?,?,?,NULL,1,?,0,COALESCE(?,NOW())) ON DUPLICATE KEY UPDATE name=VALUES(name),email=VALUES(email),role=VALUES(role)');
   $q->execute([$uid,$display?:$email,$email,$role,dt($d['createdAt']??null)]);
@@ -44,7 +44,7 @@ try{
   $q=$db->prepare('SELECT id FROM projects WHERE firebase_id=?');$q->execute([$r['id']]);$projectMap[$r['id']]=(int)$q->fetchColumn();$counts['projects']++;
  }
  foreach(records($dir.'/tasks.ndjson') as $r){
-  $d=$r['data'];$pid=$projectMap[(string)($d['projectId']??'')]??null;if(!$pid)continue;
+  $d=$r['data'];$pid=$projectMap[(string)($d['projectId']??'')]??null;if(!$pid)throw new RuntimeException('Task references a missing Firebase project: '.$r['id']);
   $creator=$uidMap[(string)($d['createdBy']??'')]??$firstUser;$assignee=$uidMap[(string)($d['assigneeId']??'')]??null;
   $state=(string)($d['status']??'pending');if($state==='progress')$state='in_progress';if($state==='rejected')$state='in_progress';
   $state=statusValue($state,['pending','accepted','in_progress','submitted','completed'],'pending');
@@ -53,7 +53,7 @@ try{
   $q=$db->prepare('SELECT id FROM tasks WHERE firebase_id=?');$q->execute([$r['id']]);$taskMap[$r['id']]=(int)$q->fetchColumn();$counts['tasks']++;
  }
  foreach(records($dir.'/reports.ndjson') as $r){
-  $d=$r['data'];$tid=$taskMap[(string)($d['taskId']??'')]??null;$pid=$projectMap[(string)($d['projectId']??'')]??null;$uid=$uidMap[(string)($d['userId']??'')]??null;if(!$tid||!$pid||!$uid)continue;
+  $d=$r['data'];$tid=$taskMap[(string)($d['taskId']??'')]??null;$pid=$projectMap[(string)($d['projectId']??'')]??null;$uid=$uidMap[(string)($d['userId']??'')]??null;if(!$tid||!$pid||!$uid)throw new RuntimeException('Report has unresolved task, project or user reference: '.$r['id']);
   $body=trim((string)($d['summary']??''));if(!empty($d['blockers']))$body.="\n\nImpedimentos: ".$d['blockers'];if(!empty($d['nextSteps']))$body.="\n\nPróximos passos: ".$d['nextSteps'];if($body==='')$body='Relatório importado do Firebase.';
   $review=statusValue($d['reviewStatus']??'pending',['pending','approved','returned'],'pending');$reviewer=$uidMap[(string)($d['validatedBy']??'')]??null;
   $q=$db->prepare('INSERT INTO task_reports(task_id,firebase_id,project_id,user_id,body,hours,review_status,reviewed_by,submitted_at,reviewed_at) VALUES(?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE body=VALUES(body),hours=VALUES(hours),review_status=VALUES(review_status)');
