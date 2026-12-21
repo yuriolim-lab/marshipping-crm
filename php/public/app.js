@@ -43,6 +43,7 @@ bind('new-project','api/projects','project-message','Projecto criado.');
 bind('new-task','api/tasks','task-message','Tarefa criada.');
 bind('new-user','api/users','user-message','Utilizador criado; alteração de palavra-passe obrigatória no primeiro acesso.');
 bind('new-client','api/clients','client-message','Cliente criado.');
+document.getElementById('contact-search').addEventListener('submit',async e=>{e.preventDefault();const id=new FormData(e.currentTarget).get('client_id');const out=document.getElementById('contact-list');try{const x=await api('api/clients/'+id+'/contacts');out.replaceChildren();if(!x.data.length){out.textContent='Sem contactos registados.';return;}x.data.forEach(c=>{const p=document.createElement('p');p.textContent=c.name+' · '+(c.position||'')+' · '+(c.email||'')+' · '+(c.phone||'')+(c.is_primary?' · Principal':'');out.append(p);});}catch(err){out.textContent=err.message;}});
 document.getElementById('new-contact').addEventListener('submit',async e=>{e.preventDefault();const d=formData(e.currentTarget);try{await api('api/clients/'+d.client_id+'/contacts',{method:'POST',body:JSON.stringify(d)});document.getElementById('contact-message').textContent='Contacto criado.';e.currentTarget.reset();}catch(x){document.getElementById('contact-message').textContent=x.message;}});
 bind('new-counterparty','api/counterparties','counterparty-message','Contraparte criada.');
 bind('new-product','api/products','product-message','Produto criado.');
