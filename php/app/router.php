@@ -49,6 +49,7 @@ function crm_route(array $services): never {
     if($path==='/api/products'&&$method==='POST') crm_json(201,['data'=>crm_create_product($db,$user,crm_input())]);
     if($path==='/api/users'&&$method==='GET'){crm_require_role(['admin']);crm_json(200,['data'=>crm_list_users($db)]);}
     if($path==='/api/users'&&$method==='POST') crm_json(201,['data'=>crm_create_user($db,$user,crm_input())]);
+    if(preg_match('#^/api/users/(\d+)/credentials$#',$path,$m)&&$method==='PATCH'){ $in=crm_input(); crm_json(200,['data'=>crm_set_user_credentials($db,$user,(int)$m[1],(string)($in['temporary_password']??''))]); }
     if(preg_match('#^/api/users/(\d+)/status$#',$path,$m)&&$method==='PATCH'){
         $in=crm_input();if(!is_bool($in['active']??null))crm_json(422,['error'=>'active_boolean_required']);
         crm_json(200,['data'=>crm_set_user_active($db,$user,(int)$m[1],$in['active'])]);
