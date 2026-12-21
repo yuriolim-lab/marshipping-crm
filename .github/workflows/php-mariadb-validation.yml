@@ -68,9 +68,9 @@ jobs:
           CRM_BACKUP_DIR: ${{ runner.temp }}/crm-backups
         run: |
           php php/bin/backup.php
-          mariadb -h 127.0.0.1 -P 3306 -uroot -proot -e "CREATE DATABASE marshipping_restore_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+          mariadb --skip-ssl -h 127.0.0.1 -P 3306 -uroot -proot -e "CREATE DATABASE marshipping_restore_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
           DB_NAME=marshipping_restore_test CRM_RESTORE_TARGET=staging CRM_RESTORE_CONFIRM=RESTORE_STAGING_ONLY php php/bin/restore-staging.php "$(find "$CRM_BACKUP_DIR" -name '*.sql.gz' -print -quit)"
-          test "$(mariadb -N -h 127.0.0.1 -P 3306 -uroot -proot marshipping_restore_test -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='marshipping_restore_test'")" -gt 0
+          test "$(mariadb --skip-ssl -N -h 127.0.0.1 -P 3306 -uroot -proot marshipping_restore_test -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='marshipping_restore_test'")" -gt 0
 
       - name: Firestore migration dry-run and idempotency test
         env:
@@ -81,15 +81,15 @@ jobs:
           DB_PASSWORD: root
           CRM_MIGRATION_TARGET: staging
         run: |
-          mariadb -h 127.0.0.1 -P 3306 -uroot -proot -e "CREATE DATABASE marshipping_migration_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
-          mariadb -h 127.0.0.1 -P 3306 -uroot -proot marshipping_migration_test < php/database/schema.sql
+          mariadb --skip-ssl -h 127.0.0.1 -P 3306 -uroot -proot -e "CREATE DATABASE marshipping_migration_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+          mariadb --skip-ssl -h 127.0.0.1 -P 3306 -uroot -proot marshipping_migration_test < php/database/schema.sql
           CRM_MIGRATION_MODE=dry-run CRM_MIGRATION_CONFIRM=DRY_RUN_STAGING php php/migration/import-firestore.php php/tests/fixtures/firestore-export
-          test "$(mariadb -N -h 127.0.0.1 -P 3306 -uroot -proot marshipping_migration_test -e "SELECT COUNT(*) FROM users")" -eq 0
+          test "$(mariadb --skip-ssl -N -h 127.0.0.1 -P 3306 -uroot -proot marshipping_migration_test -e "SELECT COUNT(*) FROM users")" -eq 0
           CRM_MIGRATION_MODE=apply CRM_MIGRATION_CONFIRM=APPLY_STAGING_IMPORT php php/migration/import-firestore.php php/tests/fixtures/firestore-export
           CRM_MIGRATION_MODE=apply CRM_MIGRATION_CONFIRM=APPLY_STAGING_IMPORT php php/migration/import-firestore.php php/tests/fixtures/firestore-export
-          test "$(mariadb -N -h 127.0.0.1 -P 3306 -uroot -proot marshipping_migration_test -e "SELECT COUNT(*) FROM users")" -eq 3
-          test "$(mariadb -N -h 127.0.0.1 -P 3306 -uroot -proot marshipping_migration_test -e "SELECT COUNT(*) FROM projects")" -eq 1
-          test "$(mariadb -N -h 127.0.0.1 -P 3306 -uroot -proot marshipping_migration_test -e "SELECT COUNT(*) FROM tasks")" -eq 1
-          test "$(mariadb -N -h 127.0.0.1 -P 3306 -uroot -proot marshipping_migration_test -e "SELECT COUNT(*) FROM task_reports")" -eq 1
-          test "$(mariadb -N -h 127.0.0.1 -P 3306 -uroot -proot marshipping_migration_test -e "SELECT COUNT(*) FROM audit_logs")" -eq 1
-          test "$(mariadb -N -h 127.0.0.1 -P 3306 -uroot -proot marshipping_migration_test -e "SELECT COUNT(*) FROM users WHERE active=0 AND password_hash IS NULL AND must_change_password=1")" -eq 3
+          test "$(mariadb --skip-ssl -N -h 127.0.0.1 -P 3306 -uroot -proot marshipping_migration_test -e "SELECT COUNT(*) FROM users")" -eq 3
+          test "$(mariadb --skip-ssl -N -h 127.0.0.1 -P 3306 -uroot -proot marshipping_migration_test -e "SELECT COUNT(*) FROM projects")" -eq 1
+          test "$(mariadb --skip-ssl -N -h 127.0.0.1 -P 3306 -uroot -proot marshipping_migration_test -e "SELECT COUNT(*) FROM tasks")" -eq 1
+          test "$(mariadb --skip-ssl -N -h 127.0.0.1 -P 3306 -uroot -proot marshipping_migration_test -e "SELECT COUNT(*) FROM task_reports")" -eq 1
+          test "$(mariadb --skip-ssl -N -h 127.0.0.1 -P 3306 -uroot -proot marshipping_migration_test -e "SELECT COUNT(*) FROM audit_logs")" -eq 1
+          test "$(mariadb --skip-ssl -N -h 127.0.0.1 -P 3306 -uroot -proot marshipping_migration_test -e "SELECT COUNT(*) FROM users WHERE active=0 AND password_hash IS NULL AND must_change_password=1")" -eq 3
