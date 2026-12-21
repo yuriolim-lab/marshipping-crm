@@ -153,6 +153,12 @@ CREATE TABLE IF NOT EXISTS tasks (
   created_by BIGINT UNSIGNED NOT NULL,
   status VARCHAR(32) NOT NULL DEFAULT 'pending',
   priority VARCHAR(16) NOT NULL DEFAULT 'normal',
+  estimated_hours DECIMAL(7,2) NULL,
+  progress_pct TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  quality_score DECIMAL(3,2) NULL,
+  validated_by BIGINT UNSIGNED NULL,
+  validated_at DATETIME NULL,
+  return_reason TEXT NULL,
   due_date DATE NULL,
   accepted_at DATETIME NULL,
   started_at DATETIME NULL,
@@ -166,7 +172,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   KEY idx_tasks_project_due (project_id, due_date),
   CONSTRAINT fk_tasks_project FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
   CONSTRAINT fk_tasks_assignee FOREIGN KEY (assignee_id) REFERENCES users(id) ON DELETE SET NULL,
-  CONSTRAINT fk_tasks_created_by FOREIGN KEY (created_by) REFERENCES users(id)
+  CONSTRAINT fk_tasks_created_by FOREIGN KEY (created_by) REFERENCES users(id),
+  CONSTRAINT fk_tasks_validated_by FOREIGN KEY (validated_by) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS task_reports (
@@ -175,7 +182,9 @@ CREATE TABLE IF NOT EXISTS task_reports (
   firebase_id VARCHAR(128) NULL,
   project_id BIGINT UNSIGNED NOT NULL,
   user_id BIGINT UNSIGNED NOT NULL,
+  task_title VARCHAR(200) NULL,
   body TEXT NOT NULL,
+  progress_pct TINYINT UNSIGNED NULL,
   hours DECIMAL(7,2) NULL,
   review_status VARCHAR(24) NOT NULL DEFAULT 'pending',
   reviewed_by BIGINT UNSIGNED NULL,
