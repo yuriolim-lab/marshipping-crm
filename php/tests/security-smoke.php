@@ -7,7 +7,7 @@ $files=[
  $root.'/app/bootstrap.php',$root.'/app/security.php',$root.'/app/auth.php',
  $root.'/app/projects.php',$root.'/app/tasks.php',$root.'/app/masterdata.php',
  $root.'/app/commercial.php',$root.'/app/router.php',$root.'/public/index.php',
- $root.'/bin/create-admin.php',$root.'/tests/mariadb-integration.php'
+ $root.'/bin/create-admin.php',$root.'/bin/backup.php',$root.'/bin/restore-staging.php',$root.'/tests/mariadb-integration.php'
 ];
 foreach($files as $file){
  if(!is_file($file)){fwrite(STDERR,"Missing: {$file}\n");exit(1);}
