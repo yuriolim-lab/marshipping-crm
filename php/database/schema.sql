@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS users (
   name VARCHAR(160) NOT NULL,
   email VARCHAR(254) NOT NULL,
   password_hash VARCHAR(255) NULL,
+  must_change_password TINYINT(1) NOT NULL DEFAULT 1,
+  password_changed_at DATETIME NULL,
   role ENUM('admin','manager','member') NOT NULL DEFAULT 'member',
   active TINYINT(1) NOT NULL DEFAULT 0,
   last_login_at DATETIME NULL,
