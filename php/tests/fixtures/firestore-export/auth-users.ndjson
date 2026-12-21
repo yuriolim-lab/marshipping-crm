@@ -1,0 +1,3 @@
+{"uid":"uid-admin","email":"admin.fixture@example.test","disabled":false}
+{"uid":"uid-manager","email":"manager.fixture@example.test","disabled":false}
+{"uid":"uid-member","email":"member.fixture@example.test","disabled":false}
