@@ -61,3 +61,5 @@ GitHub Actions runs PHP 8.4 lint, static schema/API contract checks, MariaDB 10.
 
 ## Current limitations
 The interface is an initial operational console, not the finished product. Remaining work includes approval controls in the UI, full user status management, contact/counterparty CRUD, editable records, richer commercial pipeline and offer terms, audit/CEO dashboards, documents, backup automation, live MariaDB integration tests, and migration reconciliation.
+
+CI validation re-opened against the current staging migration head.
