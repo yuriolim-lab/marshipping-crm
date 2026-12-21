@@ -31,7 +31,7 @@ function crm_create_product(PDO $db,array $user,array $in): array {
     return ['id'=>$id,'code'=>$code,'name'=>$name];
 }
 function crm_list_users(PDO $db): array {
-    return $db->query('SELECT id,name,email,role,active,last_login_at,created_at FROM users ORDER BY name LIMIT 500')->fetchAll();
+    return $db->query('SELECT id,name,email,role,active,must_change_password,last_login_at,created_at FROM users ORDER BY name LIMIT 500')->fetchAll();
 }
 function crm_create_user(PDO $db,array $actor,array $in): array {
     crm_require_role(['admin']);
@@ -40,7 +40,7 @@ function crm_create_user(PDO $db,array $actor,array $in): array {
     if($name===''||mb_strlen($name)>160||!filter_var($email,FILTER_VALIDATE_EMAIL)||!in_array($role,['admin','manager','member'],true))crm_json(422,['error'=>'invalid_user_fields']);
     $password=(string)($in['temporary_password']??'');
     if(strlen($password)<14)crm_json(422,['error'=>'temporary_password_too_short']);
-    $s=$db->prepare('INSERT INTO users(name,email,password_hash,role,active) VALUES(?,?,?,?,1)');
+    $s=$db->prepare('INSERT INTO users(name,email,password_hash,must_change_password,role,active) VALUES(?,?,?,1,?,1)');
     try{$s->execute([$name,$email,password_hash($password,PASSWORD_DEFAULT),$role]);}
     catch(PDOException $e){if((string)$e->getCode()==='23000')crm_json(409,['error'=>'email_already_exists']);throw $e;}
     $id=(int)$db->lastInsertId();crm_audit($db,$actor,'user.created','user',(string)$id,null,['email'=>$email,'role'=>$role]);
