@@ -17,8 +17,21 @@ permissions:
   contents: read
 
 jobs:
-  php-lint-and-smoke:
+  php-lint-and-mariadb-integration:
     runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: marshipping_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -33,3 +46,11 @@ jobs:
           find php -type f -name "*.php" -print0 | xargs -0 -n1 php -l
       - name: Schema and contract smoke tests
         run: php php/tests/security-smoke.php
+      - name: MariaDB integration tests
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_NAME: marshipping_test
+          DB_USER: root
+          DB_PASSWORD: root
+        run: php php/tests/mariadb-integration.php
