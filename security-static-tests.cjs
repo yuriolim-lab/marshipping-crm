@@ -23,6 +23,7 @@ const checks = [
  ['commercial navigation exposes all six modules', ['clients','counterparties','products','opportunities','offers','compliance'].every(x=>html.includes('data-page=\"'+x+'\"'))],
  ['browser Firebase SDK matches tested dependency version', /firebasejs\/13\.5\.1\//.test(app)],
  ['document declares UTF-8', /<meta charset=\"utf-8\">/i.test(html)],
+ ['commercial modules are restricted to managers in the UI and Firestore', /if\(isAdmin\(\)\)\['clients','counterparties','products','opportunities','offers','complianceRecords'\]/.test(app) && (rules.match(/match \/clients\/\{id\}[\s\S]*?allow read: if manager\(\)/) !== null)],
  ['commercial creates reject fields outside their contract', /keys\(\)\.hasOnly\(\['name','description','status','createdBy','createdByName','createdAt','updatedAt','product','stage','recordType','approvalStatus','managerApprovedBy','managerApprovedAt','adminApprovedBy','adminApprovedAt'\]\)/.test(rules)],
  ['commercial update provenance is immutable', /request\.resource\.data\.createdAt == resource\.data\.createdAt[\s\S]*affectedKeys\(\)\.hasOnly/.test(rules)],
  ['report, task and audit commit atomically', /batch\.set\(reportRef[\s\S]*batch\.update\(doc\(db,'tasks',t\.id\)[\s\S]*commitAudited\(batch,'report_submitted'/.test(app)]

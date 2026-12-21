@@ -137,25 +137,25 @@ service cloud.firestore {
 
     // Commercial master data and opportunity pipeline.
     match /clients/{id} {
-      allow read: if active();
+      allow read: if manager();
       allow create: if manager() && validCommercialRecord() && request.resource.data.status in ['active','inactive','prospect'];
       allow update: if manager() && request.resource.data.createdBy == resource.data.createdBy && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','description','status','product','stage','recordType','updatedAt','approvalStatus','managerApprovedBy','managerApprovedAt','adminApprovedBy','adminApprovedAt']);
       allow delete: if admin();
     }
     match /counterparties/{id} {
-      allow read: if active();
+      allow read: if manager();
       allow create: if manager() && validCommercialRecord() && request.resource.data.status in ['active','inactive','under_review'];
       allow update: if manager() && request.resource.data.createdBy == resource.data.createdBy && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','description','status','product','stage','recordType','updatedAt','approvalStatus','managerApprovedBy','managerApprovedAt','adminApprovedBy','adminApprovedAt']);
       allow delete: if admin();
     }
     match /products/{id} {
-      allow read: if active();
+      allow read: if manager();
       allow create: if manager() && validCommercialRecord() && request.resource.data.status in ['active','inactive'] && request.resource.data.product in ['AGO EN590 10 PPM','MGO/LSMGO','VLSFO 0.5%'];
       allow update: if manager() && request.resource.data.createdBy == resource.data.createdBy && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','description','status','product','stage','recordType','updatedAt','approvalStatus','managerApprovedBy','managerApprovedAt','adminApprovedBy','adminApprovedAt']);
       allow delete: if admin();
     }
     match /opportunities/{id} {
-      allow read: if active();
+      allow read: if manager();
       allow create: if manager() && validCommercialRecord()
         && request.resource.data.stage in ['lead','qualified','offer','negotiation','won','lost'] && (!('product' in request.resource.data) || request.resource.data.product in ['AGO EN590 10 PPM','MGO/LSMGO','VLSFO 0.5%']);
       allow update: if manager() && request.resource.data.createdBy == resource.data.createdBy
@@ -163,7 +163,7 @@ service cloud.firestore {
       allow delete: if admin();
     }
     match /offers/{id} {
-      allow read: if active();
+      allow read: if manager();
       allow create: if manager() && validCommercialRecord()
         && request.resource.data.approvalStatus == 'draft';
       allow update: if manager() && request.resource.data.createdBy == resource.data.createdBy
@@ -185,7 +185,7 @@ service cloud.firestore {
       allow delete: if admin();
     }
     match /complianceRecords/{id} {
-      allow read: if active();
+      allow read: if manager();
       allow create: if manager() && validCommercialRecord()
         && request.resource.data.recordType in ['licence','certificate','insurance','permit','kyc','other'];
       allow update: if manager() && request.resource.data.createdBy == resource.data.createdBy && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','description','status','product','stage','recordType','updatedAt','approvalStatus','managerApprovedBy','managerApprovedAt','adminApprovedBy','adminApprovedAt']);

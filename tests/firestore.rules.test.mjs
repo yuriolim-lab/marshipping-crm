@@ -156,6 +156,7 @@ test('all six commercial modules enforce create contracts and provenance',async(
   const base={name:'Record',status:'active',createdBy:'manager',createdAt:serverTimestamp(),updatedAt:serverTimestamp()};
   await assertFails(setDoc(doc(memberDb,'clients/client-1'),{...base,createdBy:'member'}));
   await assertSucceeds(setDoc(doc(managerDb,'clients/client-1'),base));
+  await assertFails(getDoc(doc(memberDb,'clients/client-1')));
   await assertFails(setDoc(doc(managerDb,'clients/client-extra'),{...base,unexpected:'not allowed'}));
   await assertSucceeds(setDoc(doc(managerDb,'counterparties/cp-1'),base));
   await assertSucceeds(setDoc(doc(managerDb,'products/product-1'),{...base,product:'AGO EN590 10 PPM'}));

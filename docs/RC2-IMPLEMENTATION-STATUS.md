@@ -20,7 +20,7 @@
 - Manager and administrator must be distinct; the creator cannot perform the manager approval. Firestore rules enforce the transition and field allowlist.
 
 ### Commercial collections
-The six UI modules are `clients`, `counterparties`, `products`, `opportunities`, `offers` and `complianceRecords`. Common fields are `name`, optional `description`, `status`, `createdBy`, `createdByName`, `createdAt` and `updatedAt`. Writes are limited to active managers/administrators, reads to active users, and provenance fields cannot be changed after creation. Unknown fields are rejected.
+The six UI modules are `clients`, `counterparties`, `products`, `opportunities`, `offers` and `complianceRecords`. Common fields are `name`, optional `description`, `status`, `createdBy`, `createdByName`, `createdAt` and `updatedAt`. Reads and writes are limited to active managers/administrators; members do not receive commercial navigation or collection subscriptions. Creator and creation timestamp are immutable. Unknown fields are rejected.
 
 Additional module fields and allowed values:
 - `products.product`: `AGO EN590 10 PPM`, `MGO/LSMGO` or `VLSFO 0.5%`.
