@@ -152,6 +152,12 @@ try {
   await page.locator('#appView').waitFor({state:'visible',timeout:12000});
   pass('Admin login and authenticated dashboard load');
 
+  await page.locator('[data-page="team"]').click();
+  const adminMemberCard = page.locator('.member-card').filter({hasText:memberEmail});
+  await adminMemberCard.waitFor({timeout:10000});
+  if (await adminMemberCard.locator('[data-action="delete-user"]').count() !== 1) throw new Error('Admin delete-user button is missing for another user.');
+  pass('Admin sees delete-user control for another user');
+
   await page.locator('[data-page="projects"]').click();
   await page.getByRole('button', {name:/Novo projecto/}).click();
   await page.locator('#projectForm input[name="name"]').fill(projectName);
@@ -326,6 +332,7 @@ try {
   await page.locator('.member-card').filter({hasText:managerEmail}).waitFor({timeout:10000});
   if (await page.getByRole('button', {name:'Aprovar acesso'}).count() !== 0) throw new Error('Manager was shown admin approval controls.');
   if (await page.getByRole('button', {name:'Alterar perfil'}).count() !== 0) throw new Error('Manager was shown admin role-change controls.');
+  if (await page.getByRole('button', {name:'Eliminar utilizador'}).count() !== 0) throw new Error('Manager was shown delete-user controls.');
   pass('Manager can inspect team KPIs but does not receive admin-only user controls');
 
   if (pageErrors.length) throw new Error('Browser page errors: ' + pageErrors.join(' | '));
