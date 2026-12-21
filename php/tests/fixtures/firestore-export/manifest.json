@@ -1,0 +1,14 @@
+{
+  "source": "Cloud Firestore",
+  "projectId": "marshipping-test",
+  "exportedAt": "2026-12-21T00:00:00.000Z",
+  "collections": {
+    "users": 3,
+    "projects": 1,
+    "tasks": 1,
+    "reports": 1,
+    "auditLogs": 1
+  },
+  "authUsers": 3,
+  "format": "ndjson-v1"
+}
