@@ -31,10 +31,10 @@ Additional module fields and allowed values:
 ## Security controls
 - Registration creates an inactive `member`; self-promotion and self-activation are denied.
 - Project numbering and approval transitions are validated by Firestore rules.
-- Commercial record creation is schema-limited; creator and creation timestamp are immutable.
+- Commercial record creation is schema-limited; creator and creation timestamp are immutable. Opportunity and offer updates now use explicit field allowlists; offer approval identities are distinct and bound to each transition.
 - Audit records are append-only in Firestore rules and are written atomically with project creation, commercial creation, report submission and project approvals.
 - Audit events are still initiated by the client application. They are not forensic-grade evidence and must not be represented as server-attested logs.
-- Document records contain metadata only. No private file upload/download service is enabled; cPanel storage remains gated pending authorization, privacy, backup and restore tests.
+- Document records contain metadata only. Document metadata updates are disabled until a private file service is implemented. No private file upload/download service is enabled; cPanel storage remains gated pending authorization, privacy, backup and restore tests.
 
 ## Explicitly not included in this RC2 implementation
 - Offer approval UI and two-stage offer decisions.

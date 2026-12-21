@@ -158,30 +158,51 @@ service cloud.firestore {
       allow read: if manager();
       allow create: if manager() && validCommercialRecord()
         && request.resource.data.stage in ['lead','qualified','offer','negotiation','won','lost'] && (!('product' in request.resource.data) || request.resource.data.product in ['AGO EN590 10 PPM','MGO/LSMGO','VLSFO 0.5%']);
-      allow update: if manager() && request.resource.data.createdBy == resource.data.createdBy
-        && request.resource.data.stage in ['lead','qualified','offer','negotiation','won','lost'];
+      allow update: if manager()
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdByName == resource.data.createdByName
+        && request.resource.data.stage in ['lead','qualified','offer','negotiation','won','lost']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','description','status','product','stage','recordType','updatedAt']);
       allow delete: if admin();
     }
     match /offers/{id} {
       allow read: if manager();
       allow create: if manager() && validCommercialRecord()
-        && request.resource.data.approvalStatus == 'draft';
-      allow update: if manager() && request.resource.data.createdBy == resource.data.createdBy
-        && (request.resource.data.approvalStatus == resource.data.approvalStatus
-          || (me().role == 'manager' && resource.data.approvalStatus == 'draft' && request.resource.data.approvalStatus == 'manager_approved' && request.resource.data.managerApprovedBy == request.auth.uid && request.resource.data.managerApprovedBy != resource.data.createdBy && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvalStatus','managerApprovedBy','managerApprovedAt','managerComment','updatedAt']))
-          || (admin() && resource.data.approvalStatus == 'manager_approved' && resource.data.managerApprovedBy != request.auth.uid && request.resource.data.approvalStatus == 'approved' && request.resource.data.adminApprovedBy == request.auth.uid && request.resource.data.adminApprovedBy != resource.data.managerApprovedBy && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvalStatus','adminApprovedBy','adminApprovedAt','adminComment','updatedAt'])));
+        && request.resource.data.approvalStatus == 'draft'
+        && !('managerApprovedBy' in request.resource.data)
+        && !('adminApprovedBy' in request.resource.data);
+      allow update: if manager()
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdByName == resource.data.createdByName
+        && ( (request.resource.data.approvalStatus == resource.data.approvalStatus
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','description','status','product','stage','recordType','updatedAt']))
+          || (me().role == 'manager' && resource.data.approvalStatus == 'draft'
+              && request.resource.data.approvalStatus == 'manager_approved'
+              && request.resource.data.managerApprovedBy == request.auth.uid
+              && request.resource.data.managerApprovedBy != resource.data.createdBy
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvalStatus','managerApprovedBy','managerApprovedAt','managerComment','updatedAt']))
+          || (admin() && resource.data.approvalStatus == 'manager_approved'
+              && resource.data.managerApprovedBy != request.auth.uid
+              && request.resource.data.approvalStatus == 'approved'
+              && request.resource.data.adminApprovedBy == request.auth.uid
+              && request.resource.data.adminApprovedBy != resource.data.managerApprovedBy
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvalStatus','adminApprovedBy','adminApprovedAt','adminComment','updatedAt'])));
       allow delete: if admin() && resource.data.approvalStatus == 'draft';
     }
     match /documents/{id} {
       allow read: if active();
       allow create: if manager()
+        && request.resource.data.keys().hasOnly(['name','description','category','storageRef','visibility','createdBy','createdAt','updatedAt'])
         && request.resource.data.keys().hasAll(['name','category','storageRef','visibility','createdBy','createdAt'])
         && request.resource.data.name is string
+        && request.resource.data.name.size() > 1
         && request.resource.data.storageRef is string
         && !request.resource.data.storageRef.matches('.*(public_html|/public/|github.com).*')
         && request.resource.data.visibility in ['internal','restricted']
         && request.resource.data.createdBy == request.auth.uid;
-      allow update: if manager() && request.resource.data.createdBy == resource.data.createdBy && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','description','status','product','stage','recordType','updatedAt','approvalStatus','managerApprovedBy','managerApprovedAt','adminApprovedBy','adminApprovedAt']);
+      allow update: if false;
       allow delete: if admin();
     }
     match /complianceRecords/{id} {
@@ -194,14 +215,29 @@ service cloud.firestore {
     match /approvals/{id} {
       allow read: if manager();
       allow create: if manager()
+        && request.resource.data.keys().hasOnly(['entityType','entityId','status','requestedBy','createdAt','updatedAt'])
         && request.resource.data.keys().hasAll(['entityType','entityId','status','requestedBy','createdAt'])
         && request.resource.data.entityType in ['project','offer']
+        && request.resource.data.entityId is string
         && request.resource.data.status == 'draft'
         && request.resource.data.requestedBy == request.auth.uid;
-      allow update: if manager() && (
-        (me().role == 'manager' && resource.data.status == 'draft' && request.resource.data.status == 'manager_approved' && request.resource.data.managerApprovedBy == request.auth.uid)
-        || (admin() && resource.data.status == 'manager_approved' && resource.data.managerApprovedBy != request.auth.uid && request.resource.data.status == 'approved' && request.resource.data.adminApprovedBy == request.auth.uid)
-      );
+      allow update: if manager()
+        && request.resource.data.entityType == resource.data.entityType
+        && request.resource.data.entityId == resource.data.entityId
+        && request.resource.data.requestedBy == resource.data.requestedBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && ((me().role == 'manager'
+          && resource.data.status == 'draft'
+          && resource.data.requestedBy != request.auth.uid
+          && request.resource.data.status == 'manager_approved'
+          && request.resource.data.managerApprovedBy == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','managerApprovedBy','managerApprovedAt','managerComment','updatedAt']))
+        || (admin()
+          && resource.data.status == 'manager_approved'
+          && resource.data.managerApprovedBy != request.auth.uid
+          && request.resource.data.status == 'approved'
+          && request.resource.data.adminApprovedBy == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','adminApprovedBy','adminApprovedAt','adminComment','updatedAt'])));
       allow delete: if false;
     }
 

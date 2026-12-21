@@ -153,7 +153,7 @@ test('project approval is manager then distinct admin',async()=>{
 
 test('all six commercial modules enforce create contracts and provenance',async()=>{
   const memberDb=env.authenticatedContext('member').firestore(), managerDb=env.authenticatedContext('manager').firestore();
-  const base={name:'Record',status:'active',createdBy:'manager',createdAt:serverTimestamp(),updatedAt:serverTimestamp()};
+  const base={name:'Record',status:'active',createdBy:'manager',createdByName:'Manager',createdAt:serverTimestamp(),updatedAt:serverTimestamp()};
   await assertFails(setDoc(doc(memberDb,'clients/client-1'),{...base,createdBy:'member'}));
   await assertSucceeds(setDoc(doc(managerDb,'clients/client-1'),base));
   await assertFails(getDoc(doc(memberDb,'clients/client-1')));
@@ -162,9 +162,26 @@ test('all six commercial modules enforce create contracts and provenance',async(
   await assertSucceeds(setDoc(doc(managerDb,'products/product-1'),{...base,product:'AGO EN590 10 PPM'}));
   await assertFails(setDoc(doc(managerDb,'products/product-invalid'),{...base,product:'UNLISTED PRODUCT'}));
   await assertSucceeds(setDoc(doc(managerDb,'opportunities/opp-1'),{...base,stage:'qualified'}));
+  await assertFails(updateDoc(doc(managerDb,'opportunities/opp-1'),{createdAt:serverTimestamp()}));
+  await assertFails(updateDoc(doc(managerDb,'opportunities/opp-1'),{unexpected:'tampered'}));
   await assertSucceeds(setDoc(doc(managerDb,'offers/offer-1'),{...base,approvalStatus:'draft'}));
+  await assertFails(setDoc(doc(managerDb,'offers/offer-forged'),{...base,approvalStatus:'draft',managerApprovedBy:'manager'}));
+  await assertFails(updateDoc(doc(managerDb,'offers/offer-1'),{createdAt:serverTimestamp()}));
+  await assertFails(updateDoc(doc(managerDb,'offers/offer-1'),{unexpected:'tampered'}));
+  const adminDb=env.authenticatedContext('admin').firestore();
+  await assertSucceeds(setDoc(doc(adminDb,'offers/offer-approval'),{...base,createdBy:'admin',createdByName:'Admin',approvalStatus:'draft'}));
+  await assertSucceeds(updateDoc(doc(managerDb,'offers/offer-approval'),{approvalStatus:'manager_approved',managerApprovedBy:'manager',managerApprovedAt:serverTimestamp()}));
+  await assertSucceeds(updateDoc(doc(adminDb,'offers/offer-approval'),{approvalStatus:'approved',adminApprovedBy:'admin',adminApprovedAt:serverTimestamp()}));
   await assertSucceeds(setDoc(doc(managerDb,'complianceRecords/compliance-1'),{...base,recordType:'certificate'}));
   await assertFails(setDoc(doc(managerDb,'opportunities/opp-invalid'),{...base,stage:'unapproved'}));
   await assertFails(updateDoc(doc(managerDb,'clients/client-1'),{createdBy:'member'}));
   await assertFails(setDoc(doc(managerDb,'documents/public-file'),{name:'Contract',category:'contract',storageRef:'https://mts-angola.com/public_html/file.pdf',visibility:'internal',createdBy:'manager',createdAt:serverTimestamp()}));
+  await assertFails(setDoc(doc(managerDb,'documents/extra-field'),{name:'Contract',category:'contract',storageRef:'private://contract-1',visibility:'internal',createdBy:'manager',createdAt:serverTimestamp(),unexpected:'no'}));
+  await assertSucceeds(setDoc(doc(managerDb,'documents/private-file'),{name:'Contract',category:'contract',storageRef:'private://contract-1',visibility:'internal',createdBy:'manager',createdAt:serverTimestamp()}));
+  await assertFails(updateDoc(doc(managerDb,'documents/private-file'),{visibility:'restricted'}));
+  await assertSucceeds(setDoc(doc(adminDb,'approvals/approval-1'),{entityType:'offer',entityId:'offer-approval',status:'draft',requestedBy:'admin',createdAt:serverTimestamp()}));
+  await assertSucceeds(updateDoc(doc(managerDb,'approvals/approval-1'),{status:'manager_approved',managerApprovedBy:'manager',managerApprovedAt:serverTimestamp()}));
+  await assertSucceeds(updateDoc(doc(adminDb,'approvals/approval-1'),{status:'approved',adminApprovedBy:'admin',adminApprovedAt:serverTimestamp()}));
+  await assertSucceeds(setDoc(doc(managerDb,'approvals/approval-self'),{entityType:'project',entityId:'MTS-OPS-2026-0002',status:'draft',requestedBy:'manager',createdAt:serverTimestamp()}));
+  await assertFails(updateDoc(doc(managerDb,'approvals/approval-self'),{status:'manager_approved',managerApprovedBy:'manager',managerApprovedAt:serverTimestamp()}));
 });

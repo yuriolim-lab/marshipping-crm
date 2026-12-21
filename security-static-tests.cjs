@@ -25,6 +25,8 @@ const checks = [
  ['document declares UTF-8', /<meta charset=\"utf-8\">/i.test(html)],
  ['commercial modules are restricted to managers in the UI and Firestore', /if\(isAdmin\(\)\)\['clients','counterparties','products','opportunities','offers','complianceRecords'\]/.test(app) && (rules.match(/match \/clients\/\{id\}[\s\S]*?allow read: if manager\(\)/) !== null)],
  ['commercial creates reject fields outside their contract', /keys\(\)\.hasOnly\(\['name','description','status','createdBy','createdByName','createdAt','updatedAt','product','stage','recordType','approvalStatus','managerApprovedBy','managerApprovedAt','adminApprovedBy','adminApprovedAt'\]\)/.test(rules)],
+ ['offer and approval transitions are identity-bound', /request\.resource\.data\.managerApprovedBy != resource\.data\.createdBy/.test(rules) && /resource\.data\.requestedBy != request\.auth\.uid/.test(rules) && /request\.resource\.data\.diff\(resource\.data\)\.affectedKeys\(\)\.hasOnly\(\['name','description','status','product','stage','recordType','updatedAt'\]\)/.test(rules)],
+ ['document metadata updates are disabled until a secure file service exists', /match \/documents\/\{id\}[\s\S]*?allow update: if false;/.test(rules)],
  ['commercial update provenance is immutable', /request\.resource\.data\.createdAt == resource\.data\.createdAt[\s\S]*affectedKeys\(\)\.hasOnly/.test(rules)],
  ['report, task and audit commit atomically', /batch\.set\(reportRef[\s\S]*batch\.update\(doc\(db,'tasks',t\.id\)[\s\S]*commitAudited\(batch,'report_submitted'/.test(app)]
 ];
