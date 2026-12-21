@@ -19,7 +19,7 @@ function records(string $path): Generator {
 function dt($v): ?string {if(!$v)return null;try{return (new DateTimeImmutable((string)$v))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');}catch(Throwable){return null;}}
 function dateOnly($v): ?string {if(!$v)return null;try{return (new DateTimeImmutable((string)$v))->format('Y-m-d');}catch(Throwable){return null;}}
 function statusValue($v,$allowed,$fallback){return in_array($v,$allowed,true)?$v:$fallback;}
-$counts=['users'=>0,'projects'=>0,'tasks'=>0,'reports'=>0,'auditLogs'=>0];$uidMap=[];$projectMap=[];$taskMap=[];
+$counts=['users'=>0,'projects'=>0,'tasks'=>0,'reports'=>0,'auditLogs'=>0];$uidMap=[];$projectMap=[];$taskMap=[];$taskSource=[];
 $db->beginTransaction();
 try{
  $firstUser=null;
@@ -48,16 +48,17 @@ try{
   $creator=$uidMap[(string)($d['createdBy']??'')]??$firstUser;$assignee=$uidMap[(string)($d['assigneeId']??'')]??null;
   $state=(string)($d['status']??'pending');if($state==='progress')$state='in_progress';if($state==='rejected')$state='in_progress';
   $state=statusValue($state,['pending','accepted','in_progress','submitted','completed'],'pending');
-  $q=$db->prepare('INSERT INTO tasks(project_id,title,firebase_id,description,assignee_id,created_by,status,priority,due_date,accepted_at,started_at,submitted_at,completed_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(?,NOW())) ON DUPLICATE KEY UPDATE title=VALUES(title),description=VALUES(description),status=VALUES(status),assignee_id=VALUES(assignee_id)');
-  $q->execute([$pid,trim((string)($d['title']??'Tarefa importada'))?:'Tarefa importada',$r['id'],trim((string)($d['description']??''))?:null,$assignee,$creator,statusValue($d['priority']??'normal',['low','normal','high','urgent'],'normal'),$state,dateOnly($d['dueDate']??null),dt($d['acceptedAt']??null),dt($d['startedAt']??null),dt($d['submittedAt']??null),dt($d['completedAt']??null),dt($d['createdAt']??null)]);
+  $validatedBy=$uidMap[(string)($d['validatedBy']??'')]??null;$progress=max(0,min(100,(int)($d['progress']??0)));$quality=isset($d['qualityScore'])?(float)$d['qualityScore']:null;$taskSource[$r['id']]=$d;
+  $q=$db->prepare('INSERT INTO tasks(project_id,title,firebase_id,description,assignee_id,created_by,status,priority,estimated_hours,progress_pct,quality_score,validated_by,validated_at,return_reason,due_date,accepted_at,started_at,submitted_at,completed_at,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,COALESCE(?,NOW())) ON DUPLICATE KEY UPDATE title=VALUES(title),description=VALUES(description),status=VALUES(status),assignee_id=VALUES(assignee_id),estimated_hours=VALUES(estimated_hours),progress_pct=VALUES(progress_pct),quality_score=VALUES(quality_score),validated_by=VALUES(validated_by),validated_at=VALUES(validated_at),return_reason=VALUES(return_reason)');
+  $q->execute([$pid,trim((string)($d['title']??'Tarefa importada'))?:'Tarefa importada',$r['id'],trim((string)($d['description']??''))?:null,$assignee,$creator,$state,statusValue($d['priority']??'normal',['low','normal','high','urgent'],'normal'),isset($d['estimatedHours'])?(float)$d['estimatedHours']:null,$progress,$quality,$validatedBy,dt($d['validatedAt']??null),trim((string)($d['returnReason']??''))?:null,dateOnly($d['dueDate']??null),dt($d['acceptedAt']??null),dt($d['startedAt']??null),dt($d['submittedAt']??null),dt($d['completedAt']??null),dt($d['createdAt']??null)]);
   $q=$db->prepare('SELECT id FROM tasks WHERE firebase_id=?');$q->execute([$r['id']]);$taskMap[$r['id']]=(int)$q->fetchColumn();$counts['tasks']++;
  }
  foreach(records($dir.'/reports.ndjson') as $r){
   $d=$r['data'];$tid=$taskMap[(string)($d['taskId']??'')]??null;$pid=$projectMap[(string)($d['projectId']??'')]??null;$uid=$uidMap[(string)($d['userId']??'')]??null;if(!$tid||!$pid||!$uid)throw new RuntimeException('Report has unresolved task, project or user reference: '.$r['id']);
   $body=trim((string)($d['summary']??''));if(!empty($d['blockers']))$body.="\n\nImpedimentos: ".$d['blockers'];if(!empty($d['nextSteps']))$body.="\n\nPróximos passos: ".$d['nextSteps'];if($body==='')$body='Relatório importado do Firebase.';
-  $review=statusValue($d['reviewStatus']??'pending',['pending','approved','returned'],'pending');$reviewer=$uidMap[(string)($d['validatedBy']??'')]??null;
-  $q=$db->prepare('INSERT INTO task_reports(task_id,firebase_id,project_id,user_id,body,hours,review_status,reviewed_by,submitted_at,reviewed_at) VALUES(?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE body=VALUES(body),hours=VALUES(hours),review_status=VALUES(review_status)');
-  $q->execute([$tid,$r['id'],$pid,$uid,$body,isset($d['actualHours'])?(float)$d['actualHours']:null,$review,$reviewer,dt($d['createdAt']??null)??gmdate('Y-m-d H:i:s'),$reviewer?dt($d['validatedAt']??null):null]);$counts['reports']++;
+  $taskDoc=$taskSource[(string)($d['taskId']??'')]??[];$reviewDefault=($taskDoc['status']??'')==='completed'?'approved':((($taskDoc['status']??'')==='rejected')?'returned':'pending');$review=statusValue($d['reviewStatus']??$reviewDefault,['pending','approved','returned'],'pending');$reviewer=$uidMap[(string)($taskDoc['validatedBy']??'')]??null;$reviewComment=trim((string)($taskDoc['returnReason']??''))?:null;$reportProgress=max(0,min(100,(int)($d['progress']??$taskDoc['progress']??0)));
+  $q=$db->prepare('INSERT INTO task_reports(task_id,firebase_id,project_id,user_id,task_title,body,progress_pct,hours,review_status,reviewed_by,review_comment,submitted_at,reviewed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE task_title=VALUES(task_title),body=VALUES(body),progress_pct=VALUES(progress_pct),hours=VALUES(hours),review_status=VALUES(review_status),reviewed_by=VALUES(reviewed_by),review_comment=VALUES(review_comment),reviewed_at=VALUES(reviewed_at)');
+  $q->execute([$tid,$r['id'],$pid,$uid,trim((string)($d['taskTitle']??$taskDoc['title']??''))?:null,$body,$reportProgress,isset($d['actualHours'])?(float)$d['actualHours']:null,$review,$reviewer,$reviewComment,dt($d['createdAt']??null)??gmdate('Y-m-d H:i:s'),$reviewer?dt($taskDoc['validatedAt']??null):null]);$counts['reports']++;
  }
  foreach(records($dir.'/auditLogs.ndjson') as $r){
   $d=$r['data'];$actor=$uidMap[(string)($d['userId']??'')]??null;$payload=['description'=>(string)($d['description']??'')];
