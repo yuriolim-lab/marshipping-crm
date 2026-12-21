@@ -28,8 +28,26 @@ The one-time CLI bootstrap at `php/bin/create-admin.php` creates the first admin
 - Master data: users, clients and products.
 - Commercial: opportunities, offers, two-stage offer approvals and in-app notifications.
 
+## Backups and restore
+- Run `php php/bin/backup.php` from CLI with `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` set in the shell environment.
+- Backups are gzip-compressed, SHA-256 checked, and written to `/home/mtsangol/private/marshipping-crm/backups` by default. The directory is set to mode 0700 and files to 0600.
+- Restore is CLI-only and refuses to run unless `CRM_RESTORE_TARGET=staging`, `CRM_RESTORE_CONFIRM=RESTORE_STAGING_ONLY`, and the database name ends in `_staging` or `_test`. It verifies the adjacent manifest checksum.
+- Restore replaces tables in the selected staging/test database. Never point it at production. Keep a separate off-server copy; encryption at rest and off-site retention must be configured before backups contain live confidential data.
+
+## Firebase export and migration
+1. On a trusted local machine, install the Firebase Admin SDK with `npm install firebase-admin`.
+2. Obtain a Firebase service-account JSON through the approved Firebase IAM process. Store it locally only; never commit or upload it to GitHub or this repository.
+3. Set `FIREBASE_PROJECT_ID` and `GOOGLE_APPLICATION_CREDENTIALS` locally, then run `node php/migration/firebase-export.mjs /secure/path/firebase-export`.
+4. The exporter writes NDJSON for Firestore `users`, `projects`, `tasks`, `reports`, and `auditLogs`, plus a Firebase Authentication identity inventory. Passwords are not exported.
+5. Transfer the export directory securely to the isolated staging host. Create and migrate the schema in a new database whose name ends in `_staging`; never use production.
+6. Run the importer first with `CRM_MIGRATION_TARGET=staging CRM_MIGRATION_MODE=dry-run CRM_MIGRATION_CONFIRM=DRY_RUN_STAGING`. It validates references and collection counts, then rolls back its transaction.
+7. Review `mariadb-import-result.json`, especially Authentication UID reconciliation. Then, only on the staging database, run with `CRM_MIGRATION_MODE=apply CRM_MIGRATION_CONFIRM=APPLY_STAGING_IMPORT`. Re-running is designed to be idempotent.
+8. Imported Firebase users are deliberately inactive and have no password hash. An administrator must issue a new temporary password for each account; the user must change it on first login. Existing Firebase passwords are not copied.
+9. Existing projects are marked approved during import to preserve their legacy operational continuity. This is a migration policy and must be reviewed before cutover.
+10. Reconcile source/export/import counts, sample project/task/report links, and user identities before considering staging accepted. Firebase remains the rollback source until a separately approved cutover.
+
 ## Validation status
-The GitHub Actions workflow runs PHP 8.4 syntax checks and static schema/API contract checks. These checks are not a substitute for live MariaDB integration tests.
+GitHub Actions runs PHP 8.4 lint, static schema/API contract checks, MariaDB 10.11 integration tests for contacts, counterparties, projects, tasks, reports and commercial approvals, a compressed backup/restore drill on a disposable database, and a Firestore fixture dry-run/apply/idempotency test. A passing CI run does not replace browser-based role testing or validation against a real Firebase export.
 
 ## Mandatory staging gates before deployment
 1. Run the schema against a disposable MariaDB 10.11 database and verify every foreign key/index.
