@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
 function crm_list_projects(PDO $db,array $u): array {
- if($u['role']==='member') { $s=$db->prepare('SELECT p.code,p.type,p.name,p.status,p.approval_status,p.start_date,p.due_date,p.created_at FROM projects p WHERE p.owner_id=? OR EXISTS(SELECT 1 FROM tasks t WHERE t.project_id=p.id AND t.assignee_id=?) ORDER BY p.created_at DESC LIMIT 200'); $s->execute([$u['id'],$u['id']]); }
- else $s=$db->query('SELECT code,type,name,status,approval_status,start_date,due_date,created_at FROM projects ORDER BY created_at DESC LIMIT 500');
+ if($u['role']==='member') { $s=$db->prepare('SELECT p.id,p.code,p.type,p.name,p.status,p.approval_status,p.start_date,p.due_date,p.created_at FROM projects p WHERE p.owner_id=? OR EXISTS(SELECT 1 FROM tasks t WHERE t.project_id=p.id AND t.assignee_id=?) ORDER BY p.created_at DESC LIMIT 200'); $s->execute([$u['id'],$u['id']]); }
+ else $s=$db->query('SELECT id,code,type,name,status,approval_status,start_date,due_date,created_at FROM projects ORDER BY created_at DESC LIMIT 500');
  return $s->fetchAll();
 }
 function crm_create_project(PDO $db,array $u,array $in): array {
