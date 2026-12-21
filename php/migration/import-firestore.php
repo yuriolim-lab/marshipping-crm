@@ -65,6 +65,24 @@ try{
   $q->execute([substr((string)($d['type']??'legacy.event'),0,80),$r['id'],$actor,$r['id'],json_encode($payload,JSON_UNESCAPED_UNICODE),dt($d['createdAt']??null)]);$counts['auditLogs']++;
  }
  foreach($seq as $key=>$last){[$counterType,$counterYear]=explode(':',$key,2);$q=$db->prepare('INSERT INTO project_counters(type,year,last_number) VALUES(?,?,?) ON DUPLICATE KEY UPDATE last_number=GREATEST(last_number,VALUES(last_number))');$q->execute([$counterType,(int)$counterYear,$last]);}
+ $expected=$manifest['collections']??[];
+ foreach($counts as $collection=>$actual){if(isset($expected[$collection])&&(int)$expected[$collection]!==$actual)throw new RuntimeException('Collection count mismatch for '.$collection.': expected '.$expected[$collection].', processed '.$actual);}
+ $authFile=$dir.'/auth-users.ndjson';if(!is_file($authFile))throw new RuntimeException('Firebase Authentication inventory file is missing.');
+ $authCount=0;$authIds=[];$authEmails=[];
+ foreach(file($authFile,FILE_IGNORE_NEW_LINES|FILE_SKIP_EMPTY_LINES) as $line){
+     $auth=json_decode($line,true,512,JSON_THROW_ON_ERROR);
+     if(!empty($auth['uid'])){$authIds[(string)$auth['uid']]=true;$authEmails[(string)$auth['uid']]=strtolower((string)($auth['email']??''));}
+     $authCount++;
+ }
+ if(isset($manifest['authUsers'])&&(int)$manifest['authUsers']!==$authCount)throw new RuntimeException('Firebase Authentication inventory count mismatch.');
+ $profileUids=[];$emailMismatches=[];
+ foreach(records($dir.'/users.ndjson') as $profile){
+     $uid=(string)($profile['data']['uid']??$profile['id']);$profileUids[$uid]=true;
+     $profileEmail=strtolower((string)($profile['data']['email']??''));
+     if(isset($authEmails[$uid])&&$authEmails[$uid]!==''&&$profileEmail!==$authEmails[$uid])$emailMismatches[]=['uid'=>$uid,'profile_email'=>$profileEmail,'auth_email'=>$authEmails[$uid]];
+ }
+ $profilesWithoutAuth=array_values(array_diff(array_keys($profileUids),array_keys($authIds)));
+ $authWithoutProfile=array_values(array_diff(array_keys($authIds),array_keys($profileUids)));
  $targetCounts=[];foreach(['users'=>['users','firebase_uid'],'projects'=>['projects','firebase_id'],'tasks'=>['tasks','firebase_id'],'reports'=>['task_reports','firebase_id'],'auditLogs'=>['audit_logs','firebase_id']] as $label=>[$table,$column]){$targetCounts[$label]=(int)$db->query("SELECT COUNT(*) FROM $table WHERE $column IS NOT NULL")->fetchColumn();if($targetCounts[$label]!==$counts[$label])throw new RuntimeException('Target reconciliation mismatch for '.$label.': expected '.$counts[$label].', found '.$targetCounts[$label]);}
  if($mode==='dry-run'){$db->rollBack();}else{$db->commit();}
 } catch(Throwable $e){if($db->inTransaction())$db->rollBack();fwrite(STDERR,"Migration failed: ".$e->getMessage()."\n");exit(1);}
