@@ -24,7 +24,7 @@ function crm_create_task(PDO $db,array $user,array $input): array {
     if($due!==null&&!preg_match('/^\d{4}-\d{2}-\d{2}$/',$due))crm_json(422,['error'=>'invalid_due_date']);
     $s=$db->prepare("INSERT INTO tasks(project_id,title,description,assignee_id,created_by,status,priority,due_date) VALUES(?,?,?,?,?,'pending',?,?)");
     $s->execute([$projectId,$title,trim((string)($input['description']??''))?:null,$assignee,$user['id'],$priority,$due]);
-    $id=(int)$db->lastInsertId();crm_audit($db,$user,'task.created','task',(string)$id,$projectId,['title'=>$title,'assignee_id'=>$assignee]);
+    $id=(int)$db->lastInsertId();crm_audit($db,$user,'task.created','task',(string)$id,$projectId,['title'=>$title,'assignee_id'=>$assignee]);if($assignee!==null)crm_notify_user($db,$assignee,'task_assigned','Nova tarefa atribuída','Foi-lhe atribuída uma nova tarefa.','task',$id);
     return ['id'=>$id,'status'=>'pending'];
 }
 
@@ -43,7 +43,7 @@ function crm_task_transition(PDO $db,array $user,int $id,string $action,array $i
             if($hours!==null&&($hours<0||$hours>1000)){$db->rollBack();crm_json(422,['error'=>'invalid_hours']);}
             $db->prepare("UPDATE tasks SET status='submitted',submitted_at=NOW() WHERE id=?")->execute([$id]);
             $db->prepare('INSERT INTO task_reports(task_id,project_id,user_id,body,hours) VALUES(?,?,?,?,?)')->execute([$id,$task['project_id'],$user['id'],$body,$hours]);
-            crm_audit($db,$user,'task.report.submitted','task',(string)$id,(int)$task['project_id'],['status'=>'submitted']);
+            crm_audit($db,$user,'task.report.submitted','task',(string)$id,(int)$task['project_id'],['status'=>'submitted']);crm_notify_roles($db,['manager'],'task_report_review','Relatório para validação','Um colaborador submeteu um relatório de tarefa.','task',$id);
             $db->commit();return ['id'=>$id,'status'=>'submitted'];
         }elseif($action==='review'&&in_array($user['role'],['manager','admin'],true)&&$task['status']==='submitted'){
             $decision=$input['decision']??'';
@@ -57,7 +57,7 @@ function crm_task_transition(PDO $db,array $user,int $id,string $action,array $i
         }else{$db->rollBack();crm_json(409,['error'=>'task_transition_not_allowed']);}
         if($column!==null)$db->prepare("UPDATE tasks SET status=?,{$column}=NOW() WHERE id=?")->execute([$next,$id]);
         else $db->prepare('UPDATE tasks SET status=? WHERE id=?')->execute([$next,$id]);
-        crm_audit($db,$user,'task.'.$action,'task',(string)$id,(int)$task['project_id'],['status'=>$next]);
+        crm_audit($db,$user,'task.'.$action,'task',(string)$id,(int)$task['project_id'],['status'=>$next]);if($action==='review')crm_notify_user($db,(int)$task['assignee_id'],'task_report_reviewed','Relatório revisto','A gestão reviu o relatório da sua tarefa.','task',$id);
         $db->commit();return ['id'=>$id,'status'=>$next];
     }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
 }
