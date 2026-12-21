@@ -46,6 +46,8 @@ jobs:
           find php -type f -name "*.php" -print0 | xargs -0 -n1 php -l
       - name: Schema and contract smoke tests
         run: php php/tests/security-smoke.php
+      - name: Install MariaDB client tools
+        run: sudo apt-get update && sudo apt-get install -y mariadb-client
       - name: MariaDB integration tests
         env:
           DB_HOST: 127.0.0.1
@@ -54,3 +56,16 @@ jobs:
           DB_USER: root
           DB_PASSWORD: root
         run: php php/tests/mariadb-integration.php
+      - name: Backup and restore drill on disposable database
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_NAME: marshipping_test
+          DB_USER: root
+          DB_PASSWORD: root
+          CRM_BACKUP_DIR: ${{ runner.temp }}/crm-backups
+        run: |
+          php php/bin/backup.php
+          mariadb -h 127.0.0.1 -P 3306 -uroot -proot -e "CREATE DATABASE marshipping_restore_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+          DB_NAME=marshipping_restore_test CRM_RESTORE_TARGET=staging CRM_RESTORE_CONFIRM=RESTORE_STAGING_ONLY php php/bin/restore-staging.php "$(find "$CRM_BACKUP_DIR" -name '*.sql.gz' -print -quit)"
+          test "$(mariadb -N -h 127.0.0.1 -P 3306 -uroot -proot marshipping_restore_test -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='marshipping_restore_test'")" -gt 0
