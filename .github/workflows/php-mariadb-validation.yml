@@ -1,0 +1,35 @@
+name: PHP migration validation
+
+on:
+  push:
+    branches: [php-mariadb-migration]
+    paths:
+      - "php/**"
+      - ".github/workflows/php-mariadb-validation.yml"
+  pull_request:
+    branches: [php-mariadb-migration]
+    paths:
+      - "php/**"
+      - ".github/workflows/php-mariadb-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  php-lint-and-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: pdo, pdo_mysql, mbstring
+          coverage: none
+      - name: PHP syntax validation
+        run: |
+          find php -type f -name "*.php" -print0 | xargs -0 -n1 php -l
+      - name: Schema and contract smoke tests
+        run: php php/tests/security-smoke.php
