@@ -1,4 +1,4 @@
-﻿param(
+param(
   [ValidateSet('Backup','Verify','RestoreEmulator')]
   [string]$Mode = 'Backup',
   [string]$ProjectId = 'marshipping-crm-staging',
@@ -23,7 +23,13 @@ function Unprotect-Backup([string]$CipherText) {
   try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($b) }
   finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($b) }
 }
-function Get-CollectionIds([string]$ParentPath, [hashtable]$Headers) {
+function Assert-BackupIntegrity([string]$Path) {
+  $manifestPath = "$Path.manifest.json"
+  if (-not (Test-Path $manifestPath)) { throw 'Backup manifest is missing.' }
+  $manifest = Get-Content -Raw $manifestPath | ConvertFrom-Json
+  $actual = (Get-FileHash -Algorithm SHA256 -Path $Path).Hash
+  if ($actual -ne $manifest.sha256) { throw 'Backup SHA-256 mismatch.' }
+}function Get-CollectionIds([string]$ParentPath, [hashtable]$Headers) {
   $base = "https://firestore.googleapis.com/v1/projects/$ProjectId/databases/(default)/documents"
   if ($ParentPath) { $uri = $base + '/' + $ParentPath + ':listCollectionIds' } else { $uri = $base + ':listCollectionIds' }
   $body = @{ pageSize = 100 } | ConvertTo-Json
@@ -87,6 +93,7 @@ Get-ChildItem -Path $dir -Filter 'firestore-*.dpapi' -File | Where-Object { $_.L
 }
 elseif ($Mode -eq 'Verify') {
   if (-not $BackupFile -or -not (Test-Path $BackupFile)) { throw 'Specify an existing -BackupFile.' }
+  Assert-BackupIntegrity -Path $BackupFile
   $encrypted = [IO.File]::ReadAllText($BackupFile)
   $plain = Unprotect-Backup -CipherText $encrypted
   $data = $plain | ConvertFrom-Json
@@ -99,6 +106,7 @@ elseif ($Mode -eq 'Verify') {
 }
 elseif ($Mode -eq 'RestoreEmulator') {
   if (-not $BackupFile -or -not (Test-Path $BackupFile)) { throw 'Specify an existing -BackupFile.' }
+  Assert-BackupIntegrity -Path $BackupFile
   $encrypted = [IO.File]::ReadAllText($BackupFile)
   $plain = Unprotect-Backup -CipherText $encrypted
   $data = $plain | ConvertFrom-Json
@@ -119,11 +127,3 @@ elseif ($Mode -eq 'RestoreEmulator') {
   Write-Output "SOURCE_PROJECT=$($data.projectId)"
   Write-Output 'TARGET=local Firestore Emulator only'
 }
-
-
-
-
-
-
-
-
