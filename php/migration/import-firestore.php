@@ -61,7 +61,7 @@ try{
  }
  foreach(records($dir.'/auditLogs.ndjson') as $r){
   $d=$r['data'];$actor=$uidMap[(string)($d['userId']??'')]??null;$payload=['description'=>(string)($d['description']??'')];
-  $q=$db->prepare('INSERT INTO audit_logs(event_type,firebase_id,actor_id,actor_role,target_type,target_id,after_json,created_at) VALUES(?,?,?,NULL,\'legacy\',?,?,COALESCE(?,NOW())) ON DUPLICATE KEY UPDATE after_json=VALUES(after_json)');
+  $q=$db->prepare("INSERT INTO audit_logs(event_type,firebase_id,actor_id,actor_role,target_type,target_id,after_json,created_at) VALUES(?,?,?,NULL,'legacy',?,?,COALESCE(?,NOW())) ON DUPLICATE KEY UPDATE after_json=VALUES(after_json)");
   $q->execute([substr((string)($d['type']??'legacy.event'),0,80),$r['id'],$actor,$r['id'],json_encode($payload,JSON_UNESCAPED_UNICODE),dt($d['createdAt']??null)]);$counts['auditLogs']++;
  }
  foreach($seq as $key=>$last){[$counterType,$counterYear]=explode(':',$key,2);$q=$db->prepare('INSERT INTO project_counters(type,year,last_number) VALUES(?,?,?) ON DUPLICATE KEY UPDATE last_number=GREATEST(last_number,VALUES(last_number))');$q->execute([$counterType,(int)$counterYear,$last]);}
