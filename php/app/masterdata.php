@@ -31,7 +31,7 @@ function crm_create_product(PDO $db,array $user,array $in): array {
     return ['id'=>$id,'code'=>$code,'name'=>$name];
 }
 function crm_list_users(PDO $db): array {
-    return $db->query('SELECT id,name,email,role,active,must_change_password,last_login_at,created_at FROM users ORDER BY name LIMIT 500')->fetchAll();
+    return $db->query('SELECT id,name,email,role,active,must_change_password,(password_hash IS NOT NULL) has_password,last_login_at,created_at FROM users ORDER BY name LIMIT 500')->fetchAll();
 }
 function crm_create_user(PDO $db,array $actor,array $in): array {
     crm_require_role(['admin']);
@@ -39,7 +39,7 @@ function crm_create_user(PDO $db,array $actor,array $in): array {
     $role=(string)($in['role']??'member');
     if($name===''||mb_strlen($name)>160||!filter_var($email,FILTER_VALIDATE_EMAIL)||!in_array($role,['admin','manager','member'],true))crm_json(422,['error'=>'invalid_user_fields']);
     $password=(string)($in['temporary_password']??'');
-    if(strlen($password)<14)crm_json(422,['error'=>'temporary_password_too_short']);
+    if(strlen($password)<14||strlen($password)>200||!preg_match('/[A-Z]/',$password)||!preg_match('/[a-z]/',$password)||!preg_match('/[0-9]/',$password))crm_json(422,['error'=>'temporary_password_policy_failed']);
     $s=$db->prepare('INSERT INTO users(name,email,password_hash,must_change_password,role,active) VALUES(?,?,?,1,?,1)');
     try{$s->execute([$name,$email,password_hash($password,PASSWORD_DEFAULT),$role]);}
     catch(PDOException $e){if((string)$e->getCode()==='23000')crm_json(409,['error'=>'email_already_exists']);throw $e;}
@@ -114,4 +114,14 @@ function crm_list_task_reports(PDO $db,array $user,int $taskId): array {
     if($user['role']==='member'&&(int)$task['assignee_id']!==(int)$user['id']&&(int)$task['created_by']!==(int)$user['id'])crm_json(403,['error'=>'forbidden']);
     $q=$db->prepare('SELECT id,user_id,body,hours,review_status,reviewed_by,review_comment,submitted_at,reviewed_at FROM task_reports WHERE task_id=? ORDER BY submitted_at DESC');
     $q->execute([$taskId]);return $q->fetchAll();
+}
+
+function crm_set_user_credentials(PDO $db,array $actor,int $id,string $temporaryPassword): array {
+    crm_require_role(['admin']);
+    if(strlen($temporaryPassword)<14||strlen($temporaryPassword)>200||!preg_match('/[A-Z]/',$temporaryPassword)||!preg_match('/[a-z]/',$temporaryPassword)||!preg_match('/[0-9]/',$temporaryPassword))crm_json(422,['error'=>'temporary_password_policy_failed']);
+    $q=$db->prepare('SELECT id,email FROM users WHERE id=?');$q->execute([$id]);$target=$q->fetch();
+    if(!$target)crm_json(404,['error'=>'user_not_found']);
+    $db->prepare('UPDATE users SET password_hash=?,must_change_password=1,active=1,password_changed_at=NULL WHERE id=?')->execute([password_hash($temporaryPassword,PASSWORD_DEFAULT),$id]);
+    crm_audit($db,$actor,'user.credentials_reset','user',(string)$id,null,['email'=>$target['email'],'must_change_password'=>true]);
+    return ['id'=>$id,'active'=>true,'must_change_password'=>true];
 }
