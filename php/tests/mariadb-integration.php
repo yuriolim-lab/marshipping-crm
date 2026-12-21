@@ -60,4 +60,7 @@ $q=$db->prepare('SELECT COUNT(*) FROM notifications WHERE user_id IN (?,?)');$q-
 if((int)$q->fetchColumn()<2)throw new RuntimeException('Approval notifications were not created');
 $q=$db->query('SELECT COUNT(*) FROM users WHERE must_change_password=1');
 if((int)$q->fetchColumn()!==4)throw new RuntimeException('Initial password rotation flag failed');
+crm_set_user_credentials($db,$ceo,$member['id'],'NewTemporary12345!');
+$q=$db->prepare('SELECT active,must_change_password,password_hash FROM users WHERE id=?');$q->execute([$member['id']]);$credential=$q->fetch();
+if(!(int)$credential['active']||!(int)$credential['must_change_password']||!password_verify('NewTemporary12345!',$credential['password_hash']))throw new RuntimeException('Imported-user credential provisioning failed');
 echo "MariaDB integration passed: schema, master data, project approvals, commercial offer approvals, notifications and forced password flag.\n";
