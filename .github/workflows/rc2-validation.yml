@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 jobs:
-  static-and-rules:
+  full-validation:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -29,9 +29,9 @@ jobs:
           java-version: '21'
       - name: Install locked dependencies
         run: npm ci
-      - name: Static security checks
-        run: npm run test:static
-      - name: Firestore rules tests (demo project only)
-        run: npm run test:rules
-      - name: Runtime dependency audit
-        run: npm audit --omit=dev
+      - name: Install Chromium for functional browser tests
+        run: npx playwright install --with-deps chromium
+      - name: Complete static, rules and browser test battery
+        run: npm run test:all
+      - name: Full dependency audit (production and development)
+        run: npm audit

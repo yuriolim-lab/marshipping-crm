@@ -74,10 +74,10 @@ test('members may update permitted task progress fields only', async () => {
   await assertFails(setDoc(doc(db, 'projects/unauthorized'), { name: 'No' }));
 });
 
-test('manager can administer projects and tasks but cannot approve users', async () => {
+test('manager can administer tasks but project creation requires a valid counter transaction and cannot approve users', async () => {
   const db = env.authenticatedContext('manager').firestore();
   await assertSucceeds(getDoc(doc(db, 'users/member')));
-  await assertSucceeds(setDoc(doc(db, 'projects/project-2'), { name: 'Project 2' }));
+  await assertFails(setDoc(doc(db, 'projects/project-2'), { name: 'Project 2' }));
   await assertSucceeds(setDoc(doc(db, 'tasks/task-new'), {
     title: 'New task', assigneeId: 'member', createdBy: 'manager', status: 'accepted'
   }));
@@ -127,4 +127,43 @@ test('audit logs are owner-created, manager-readable, and immutable', async () =
   await assertSucceeds(getDoc(doc(managerDb, 'auditLogs/log-own')));
   await assertFails(updateDoc(doc(managerDb, 'auditLogs/log-own'), { action: 'tampered' }));
   await assertFails(deleteDoc(doc(managerDb, 'auditLogs/log-own')));
+});
+
+
+test('project sequence requires atomic counter and canonical code', async () => {
+  const db=env.authenticatedContext('manager').firestore();
+  const {runTransaction}=await import('firebase/firestore');
+  const counterRef=doc(db,'counters/BUY-2026'), code='MTS-BUY-2026-0001';
+  await assertFails(setDoc(doc(db,'projects/'+code),{code,type:'BUY',year:2026,counterId:'BUY-2026',sequence:1,name:'Procurement',status:'active',approvalStatus:'draft',createdBy:'manager'}));
+  await assertSucceeds(runTransaction(db,async tx=>{
+    tx.set(counterRef,{type:'BUY',year:2026,counterId:'BUY-2026',lastNumber:1,projectCode:code});
+    tx.set(doc(db,'projects',code),{code,type:'BUY',year:2026,counterId:'BUY-2026',sequence:1,name:'Procurement',status:'active',approvalStatus:'draft',createdBy:'manager',createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+  }));
+});
+
+test('project approval is manager then distinct admin',async()=>{
+  const managerDb=env.authenticatedContext('manager').firestore(), adminDb=env.authenticatedContext('admin').firestore(), code='MTS-BUY-2026-0001';
+  await env.withSecurityRulesDisabled(async ctx=>setDoc(doc(ctx.firestore(),'projects',code),{code,type:'BUY',year:2026,counterId:'BUY-2026',sequence:1,name:'Approval',status:'active',approvalStatus:'draft',createdBy:'admin'}));
+  await assertSucceeds(updateDoc(doc(managerDb,'projects',code),{approvalStatus:'manager_approved',managerApprovedBy:'manager'}));
+  await assertSucceeds(updateDoc(doc(adminDb,'projects',code),{approvalStatus:'approved',adminApprovedBy:'admin'}));
+  await assertFails(updateDoc(doc(managerDb,'projects',code),{approvalStatus:'approved',adminApprovedBy:'manager'}));
+  await env.withSecurityRulesDisabled(async ctx=>setDoc(doc(ctx.firestore(),'projects','MTS-OPS-2026-0002'),{code:'MTS-OPS-2026-0002',type:'OPS',year:2026,counterId:'OPS-2026',sequence:2,name:'Self approval',status:'active',approvalStatus:'draft',createdBy:'manager'}));
+  await assertFails(updateDoc(doc(managerDb,'projects','MTS-OPS-2026-0002'),{approvalStatus:'manager_approved',managerApprovedBy:'manager'}));
+});
+
+test('all six commercial modules enforce create contracts and provenance',async()=>{
+  const memberDb=env.authenticatedContext('member').firestore(), managerDb=env.authenticatedContext('manager').firestore();
+  const base={name:'Record',status:'active',createdBy:'manager',createdAt:serverTimestamp(),updatedAt:serverTimestamp()};
+  await assertFails(setDoc(doc(memberDb,'clients/client-1'),{...base,createdBy:'member'}));
+  await assertSucceeds(setDoc(doc(managerDb,'clients/client-1'),base));
+  await assertFails(setDoc(doc(managerDb,'clients/client-extra'),{...base,unexpected:'not allowed'}));
+  await assertSucceeds(setDoc(doc(managerDb,'counterparties/cp-1'),base));
+  await assertSucceeds(setDoc(doc(managerDb,'products/product-1'),{...base,product:'AGO EN590 10 PPM'}));
+  await assertFails(setDoc(doc(managerDb,'products/product-invalid'),{...base,product:'UNLISTED PRODUCT'}));
+  await assertSucceeds(setDoc(doc(managerDb,'opportunities/opp-1'),{...base,stage:'qualified'}));
+  await assertSucceeds(setDoc(doc(managerDb,'offers/offer-1'),{...base,approvalStatus:'draft'}));
+  await assertSucceeds(setDoc(doc(managerDb,'complianceRecords/compliance-1'),{...base,recordType:'certificate'}));
+  await assertFails(setDoc(doc(managerDb,'opportunities/opp-invalid'),{...base,stage:'unapproved'}));
+  await assertFails(updateDoc(doc(managerDb,'clients/client-1'),{createdBy:'member'}));
+  await assertFails(setDoc(doc(managerDb,'documents/public-file'),{name:'Contract',category:'contract',storageRef:'https://mts-angola.com/public_html/file.pdf',visibility:'internal',createdBy:'manager',createdAt:serverTimestamp()}));
 });

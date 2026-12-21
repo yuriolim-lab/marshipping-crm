@@ -9,20 +9,45 @@ service cloud.firestore {
     function manager() { return active() && me().role in ['admin', 'manager']; }
     function admin() { return active() && me().role == 'admin'; }
     function self(uid) { return signedIn() && request.auth.uid == uid; }
+    function validCode(code) { return code is string && code.matches('^MTS-[A-Z]{2,8}-[0-9]{4}-[0-9]{4}$'); }
+    function validProjectType(type) { return type in ['OPS','BUY','SELL','BUNKER','OFFSHORE','MARITIME']; }
+    function projectCounterPath(counterId) { return /databases/$(database)/documents/counters/$(counterId); }
+    function projectCreateUsesCounter(id) {
+      return validCode(id)
+        && request.resource.data.code == id
+        && validProjectType(request.resource.data.type)
+        && request.resource.data.year is int
+        && request.resource.data.sequence is int
+        && request.resource.data.counterId.matches('^' + request.resource.data.type + '-[0-9]{4}$')
+        && id.matches('^MTS-' + request.resource.data.type + '-[0-9]{4}-[0-9]{4}$')
+        && getAfter(projectCounterPath(request.resource.data.counterId)).data.type == request.resource.data.type
+        && getAfter(projectCounterPath(request.resource.data.counterId)).data.year == request.resource.data.year
+        && getAfter(projectCounterPath(request.resource.data.counterId)).data.counterId == request.resource.data.counterId
+        && getAfter(projectCounterPath(request.resource.data.counterId)).data.lastNumber == request.resource.data.sequence
+        && getAfter(projectCounterPath(request.resource.data.counterId)).data.projectCode == id;
+    }
+
+    function validCommercialRecord() {
+      return request.resource.data.keys().hasOnly(['name','description','status','createdBy','createdByName','createdAt','updatedAt','product','stage','recordType','approvalStatus','managerApprovedBy','managerApprovedAt','adminApprovedBy','adminApprovedAt'])
+        && request.resource.data.keys().hasAll(['name','status','createdBy','createdAt','updatedAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 1
+        && request.resource.data.name.size() <= 180
+        && request.resource.data.status is string
+        && (!('description' in request.resource.data) || (request.resource.data.description is string && request.resource.data.description.size() <= 2000))
+        && request.resource.data.createdBy == request.auth.uid;
+    }
 
     match /users/{uid} {
-      // A user may read their own pending profile; managers may read the team.
       allow read: if self(uid) || manager();
-      // Registration is always pending. A client cannot self-approve or self-assign a role.
       allow create: if self(uid)
         && request.resource.data.keys().hasOnly(['uid','name','email','role','active','createdAt'])
         && request.resource.data.keys().hasAll(['uid','name','email','role','active'])
         && request.resource.data.uid == uid
         && request.resource.data.role == 'member'
         && request.resource.data.active == false;
-      // Only an administrator can approve, deactivate, or change roles.
-      // Users may edit only their own display name.
-      allow update: if admin()
+      allow update: if (admin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','role','active','updatedAt']))
         || (self(uid)
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name'])
           && request.resource.data.uid == resource.data.uid
@@ -31,9 +56,59 @@ service cloud.firestore {
       allow delete: if admin() && uid != request.auth.uid;
     }
 
+    // Transactional project numbering: counter and project must commit atomically.
+    match /counters/{counterId} {
+      allow read: if manager();
+      allow create, update: if manager()
+        && request.resource.data.keys().hasOnly(['lastNumber','type','year','projectCode','counterId','updatedAt'])
+        && request.resource.data.lastNumber is int
+        && request.resource.data.lastNumber > 0
+        && validProjectType(request.resource.data.type)
+        && request.resource.data.year is int
+        && request.resource.data.counterId == counterId
+        && counterId.matches('^' + request.resource.data.type + '-[0-9]{4}$')
+        && validCode(request.resource.data.projectCode)
+        && request.resource.data.projectCode.matches('^MTS-' + request.resource.data.type + '-[0-9]{4}-[0-9]{4}$')
+        && ( !exists(/databases/$(database)/documents/counters/$(counterId))
+          ? request.resource.data.lastNumber == 1
+          : request.resource.data.lastNumber == resource.data.lastNumber + 1
+            && resource.data.type == request.resource.data.type
+            && resource.data.year == request.resource.data.year )
+        && existsAfter(/databases/$(database)/documents/projects/$(request.resource.data.projectCode));
+      allow delete: if false;
+    }
     match /projects/{id} {
       allow read: if active();
-      allow create, update, delete: if manager();
+      allow create: if manager() && projectCreateUsesCounter(id)
+        && request.resource.data.keys().hasOnly(['code','type','year','counterId','sequence','name','status','approvalStatus','description','startDate','dueDate','createdBy','createdAt','updatedAt'])
+        && request.resource.data.keys().hasAll(['code','type','year','counterId','sequence','name','status','approvalStatus','createdBy','createdAt','updatedAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 1
+        && request.resource.data.name.size() <= 140
+        && request.resource.data.status in ['active','paused','completed']
+        && request.resource.data.approvalStatus == 'draft'
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update: if manager() && request.resource.data.code == resource.data.code
+        && request.resource.data.type == resource.data.type
+        && request.resource.data.year == resource.data.year
+        && request.resource.data.sequence == resource.data.sequence
+        && (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','description','startDate','dueDate','status','updatedAt'])
+          || (me().role == 'manager'
+            && resource.data.approvalStatus == 'draft'
+            && request.resource.data.approvalStatus == 'manager_approved'
+            && request.resource.data.managerApprovedBy == request.auth.uid
+            && request.resource.data.managerApprovedBy != resource.data.createdBy
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvalStatus','managerApprovedBy','managerApprovedAt','managerComment','updatedAt']))
+          || (admin()
+            && resource.data.approvalStatus == 'manager_approved'
+            && resource.data.managerApprovedBy != request.auth.uid
+            && request.resource.data.approvalStatus == 'approved'
+            && request.resource.data.adminApprovedBy == request.auth.uid
+            && request.resource.data.adminApprovedBy != resource.data.managerApprovedBy
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvalStatus','adminApprovedBy','adminApprovedAt','adminComment','updatedAt']))
+        );
+      allow delete: if admin() && resource.data.approvalStatus == 'draft';
     }
 
     match /tasks/{id} {
@@ -43,10 +118,10 @@ service cloud.firestore {
         && resource.data.assigneeId == request.auth.uid
         && request.resource.data.assigneeId == resource.data.assigneeId
         && request.resource.data.createdBy == resource.data.createdBy
-        && request.resource.data.status in ['accepted','progress','submitted']
+        && request.resource.data.status in ['accepted','progress','submitted','rejected']
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'status','acceptedAt','startedAt','progress','actualHours',
-          'reportSubmitted','submittedAt','updatedAt'
+          'reportSubmitted','submittedAt','updatedAt','returnReason'
         ]));
     }
 
@@ -60,11 +135,81 @@ service cloud.firestore {
       allow update, delete: if manager();
     }
 
+    // Commercial master data and opportunity pipeline.
+    match /clients/{id} {
+      allow read: if active();
+      allow create: if manager() && validCommercialRecord() && request.resource.data.status in ['active','inactive','prospect'];
+      allow update: if manager() && request.resource.data.createdBy == resource.data.createdBy && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','description','status','product','stage','recordType','updatedAt','approvalStatus','managerApprovedBy','managerApprovedAt','adminApprovedBy','adminApprovedAt']);
+      allow delete: if admin();
+    }
+    match /counterparties/{id} {
+      allow read: if active();
+      allow create: if manager() && validCommercialRecord() && request.resource.data.status in ['active','inactive','under_review'];
+      allow update: if manager() && request.resource.data.createdBy == resource.data.createdBy && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','description','status','product','stage','recordType','updatedAt','approvalStatus','managerApprovedBy','managerApprovedAt','adminApprovedBy','adminApprovedAt']);
+      allow delete: if admin();
+    }
+    match /products/{id} {
+      allow read: if active();
+      allow create: if manager() && validCommercialRecord() && request.resource.data.status in ['active','inactive'] && request.resource.data.product in ['AGO EN590 10 PPM','MGO/LSMGO','VLSFO 0.5%'];
+      allow update: if manager() && request.resource.data.createdBy == resource.data.createdBy && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','description','status','product','stage','recordType','updatedAt','approvalStatus','managerApprovedBy','managerApprovedAt','adminApprovedBy','adminApprovedAt']);
+      allow delete: if admin();
+    }
+    match /opportunities/{id} {
+      allow read: if active();
+      allow create: if manager() && validCommercialRecord()
+        && request.resource.data.stage in ['lead','qualified','offer','negotiation','won','lost'] && (!('product' in request.resource.data) || request.resource.data.product in ['AGO EN590 10 PPM','MGO/LSMGO','VLSFO 0.5%']);
+      allow update: if manager() && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.stage in ['lead','qualified','offer','negotiation','won','lost'];
+      allow delete: if admin();
+    }
+    match /offers/{id} {
+      allow read: if active();
+      allow create: if manager() && validCommercialRecord()
+        && request.resource.data.approvalStatus == 'draft';
+      allow update: if manager() && request.resource.data.createdBy == resource.data.createdBy
+        && (request.resource.data.approvalStatus == resource.data.approvalStatus
+          || (me().role == 'manager' && resource.data.approvalStatus == 'draft' && request.resource.data.approvalStatus == 'manager_approved' && request.resource.data.managerApprovedBy == request.auth.uid && request.resource.data.managerApprovedBy != resource.data.createdBy && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvalStatus','managerApprovedBy','managerApprovedAt','managerComment','updatedAt']))
+          || (admin() && resource.data.approvalStatus == 'manager_approved' && resource.data.managerApprovedBy != request.auth.uid && request.resource.data.approvalStatus == 'approved' && request.resource.data.adminApprovedBy == request.auth.uid && request.resource.data.adminApprovedBy != resource.data.managerApprovedBy && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approvalStatus','adminApprovedBy','adminApprovedAt','adminComment','updatedAt'])));
+      allow delete: if admin() && resource.data.approvalStatus == 'draft';
+    }
+    match /documents/{id} {
+      allow read: if active();
+      allow create: if manager()
+        && request.resource.data.keys().hasAll(['name','category','storageRef','visibility','createdBy','createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.storageRef is string
+        && !request.resource.data.storageRef.matches('.*(public_html|/public/|github.com).*')
+        && request.resource.data.visibility in ['internal','restricted']
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update: if manager() && request.resource.data.createdBy == resource.data.createdBy && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','description','status','product','stage','recordType','updatedAt','approvalStatus','managerApprovedBy','managerApprovedAt','adminApprovedBy','adminApprovedAt']);
+      allow delete: if admin();
+    }
+    match /complianceRecords/{id} {
+      allow read: if active();
+      allow create: if manager() && validCommercialRecord()
+        && request.resource.data.recordType in ['licence','certificate','insurance','permit','kyc','other'];
+      allow update: if manager() && request.resource.data.createdBy == resource.data.createdBy && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','description','status','product','stage','recordType','updatedAt','approvalStatus','managerApprovedBy','managerApprovedAt','adminApprovedBy','adminApprovedAt']);
+      allow delete: if admin();
+    }
+    match /approvals/{id} {
+      allow read: if manager();
+      allow create: if manager()
+        && request.resource.data.keys().hasAll(['entityType','entityId','status','requestedBy','createdAt'])
+        && request.resource.data.entityType in ['project','offer']
+        && request.resource.data.status == 'draft'
+        && request.resource.data.requestedBy == request.auth.uid;
+      allow update: if manager() && (
+        (me().role == 'manager' && resource.data.status == 'draft' && request.resource.data.status == 'manager_approved' && request.resource.data.managerApprovedBy == request.auth.uid)
+        || (admin() && resource.data.status == 'manager_approved' && resource.data.managerApprovedBy != request.auth.uid && request.resource.data.status == 'approved' && request.resource.data.adminApprovedBy == request.auth.uid)
+      );
+      allow delete: if false;
+    }
+
     match /auditLogs/{id} {
       allow create: if active()
-        && request.resource.data.keys().hasOnly(['type','description','userId','userName','createdAt','taskId','projectId','targetUserId'])
+        && request.resource.data.keys().hasOnly(['type','description','userId','userName','createdAt','taskId','projectId','targetUserId','entityType','entityId'])
         && request.resource.data.keys().hasAll(['type','description','userId','userName','createdAt'])
-        && request.resource.data.type in ['task_created','task_updated','task_deleted','project_created','project_updated','project_deleted','report_submitted','user_role_changed','user_approved','user_deactivated']
+        && request.resource.data.type in ['task_created','task_updated','task_deleted','project_created','project_updated','project_deleted','report_submitted','user_role_changed','user_approved','user_deactivated','project_manager_approved','project_admin_approved','commercial_record_created','offer_created']
         && request.resource.data.description is string
         && request.resource.data.userName is string
         && request.resource.data.userId == request.auth.uid

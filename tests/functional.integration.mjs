@@ -71,7 +71,7 @@ const managerUid = await createAuthUser(managerEmail, managerPassword);
 await seedProfile(managerUid, 'Gestor Teste', managerEmail, 'manager');
 
 const browser = await chromium.launch({
-  executablePath:'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+  ...(process.env.CHROME_EXECUTABLE_PATH ? {executablePath:process.env.CHROME_EXECUTABLE_PATH} : process.platform === 'win32' ? {executablePath:'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'} : {}),
   headless:true,
   args:['--no-sandbox','--disable-dev-shm-usage']
 });
@@ -155,13 +155,83 @@ try {
   await page.locator('[data-page="projects"]').click();
   await page.getByRole('button', {name:/Novo projecto/}).click();
   await page.locator('#projectForm input[name="name"]').fill(projectName);
-  await page.locator('#projectForm input[name="code"]').fill('QA-FUNC-001');
+  await page.locator('#projectForm select[name="type"]').selectOption('OPS');
   await page.locator('#projectForm input[name="startDate"]').fill('2026-12-20');
   await page.locator('#projectForm input[name="dueDate"]').fill('2027-01-20');
   await page.locator('#projectForm textarea[name="description"]').fill('Projecto criado pelo teste de integração isolado.');
   await page.locator('#projectForm button.btn.primary').click();
   await page.getByText(projectName, {exact:true}).waitFor({timeout:10000});
-  pass('Project creation persists and appears in live Firestore view');
+  const projectResponse = await fetch(firestoreUrl + '/projects?pageSize=100', {headers:{authorization:'Bearer owner'}});
+  const projectData = await projectResponse.json();
+  const projectDoc = (projectData.documents || []).find(d => d.fields?.name?.stringValue === projectName);
+  if (!projectDoc) throw new Error('Project not persisted in Firestore: ' + JSON.stringify(projectData));
+  const projectDocId = projectDoc.name.split('/').pop();
+  const projectCode = projectDoc.fields?.code?.stringValue;
+  if (!/^MTS-OPS-2026-\d{4}$/.test(projectCode || '')) throw new Error('Generated project code is not canonical: ' + projectCode);
+  pass('Project creation persists with canonical transactional code ' + projectCode);
+
+  // First approval must be performed by a manager; final approval by a different admin.
+  await page.locator('#logoutBtn').click();
+  await page.waitForSelector('#authForm');
+  await page.locator('#authEmail').fill(managerEmail);
+  await page.locator('#authPassword').fill(managerPassword);
+  await page.locator('#authSubmit').click();
+  await page.locator('#appView').waitFor({state:'visible',timeout:12000});
+  await page.locator('[data-page="projects"]').click();
+  const projectCard = page.locator('.project-card').filter({hasText:projectCode});
+  await projectCard.getByRole('button', {name:'Aprovar revisão'}).click();
+  await projectCard.getByText('manager_approved', {exact:true}).waitFor({timeout:10000});
+  if (await projectCard.getByRole('button', {name:'Aprovação final'}).count()) throw new Error('Manager was allowed to perform final approval.');
+  pass('Manager performs first-stage project review');
+
+  await page.locator('#logoutBtn').click();
+  await page.waitForSelector('#authForm');
+  await page.locator('#authEmail').fill(adminEmail);
+  await page.locator('#authPassword').fill(adminPassword);
+  await page.locator('#authSubmit').click();
+  await page.locator('#appView').waitFor({state:'visible',timeout:12000});
+  await page.locator('[data-page="projects"]').click();
+  const finalProjectCard = page.locator('.project-card').filter({hasText:projectCode});
+  await finalProjectCard.getByRole('button', {name:'Aprovação final'}).click();
+  await finalProjectCard.getByText('approved', {exact:true}).waitFor({timeout:10000});
+  let finalProject = null;
+  for (let attempt=0; attempt<12; attempt++) {
+    const finalProjectResponse = await fetch(firestoreUrl + '/projects/' + projectDocId, {headers:{authorization:'Bearer owner'}});
+    finalProject = await finalProjectResponse.json();
+    if (finalProject.fields?.approvalStatus?.stringValue === 'approved') break;
+    await new Promise(resolve => setTimeout(resolve,250));
+  }
+  if (finalProject.fields?.approvalStatus?.stringValue !== 'approved'
+      || finalProject.fields?.managerApprovedBy?.stringValue !== managerUid
+      || finalProject.fields?.adminApprovedBy?.stringValue !== adminUid) {
+    throw new Error('Two-stage approval identities/status incorrect: ' + JSON.stringify(finalProject.fields));
+  }
+  pass('Distinct manager and admin complete the two-stage project approval');
+
+  // Exercise every commercial module through the UI and verify persisted records.
+  const commercialCases = [
+    {page:'clients',collection:'clients',name:'Cliente QA '+runId},
+    {page:'counterparties',collection:'counterparties',name:'Contraparte QA '+runId},
+    {page:'products',collection:'products',name:'Produto QA '+runId,field:'product',value:'AGO EN590 10 PPM'},
+    {page:'opportunities',collection:'opportunities',name:'Oportunidade QA '+runId,field:'stage',value:'qualified'},
+    {page:'offers',collection:'offers',name:'Oferta FCO QA '+runId},
+    {page:'compliance',collection:'complianceRecords',name:'Compliance QA '+runId,field:'recordType',value:'certificate'}
+  ];
+  for (const item of commercialCases) {
+    await page.locator('[data-page="'+item.page+'"]').click();
+    await page.getByRole('button', {name:/Novo registo/}).click();
+    await page.locator('#commercialForm input[name="name"]').fill(item.name);
+    await page.locator('#commercialForm input[name="description"]').fill('Registo de validação RC2.');
+    if (item.field) await page.locator('#commercialForm select[name="'+item.field+'"]').selectOption(item.value);
+    await page.locator('#commercialForm button.btn.primary').click();
+    await page.locator('#modal').waitFor({state:'hidden',timeout:10000});
+    const recordsResponse = await fetch(firestoreUrl + '/' + item.collection + '?pageSize=100', {headers:{authorization:'Bearer owner'}});
+    const recordsData = await recordsResponse.json();
+    const record = (recordsData.documents || []).find(d => d.fields?.name?.stringValue === item.name);
+    if (!record || record.fields?.createdBy?.stringValue !== adminUid) throw new Error('Commercial module did not persist record with owner: '+item.page+' '+JSON.stringify(recordsData));
+    if (item.collection === 'offers' && record.fields?.approvalStatus?.stringValue !== 'draft') throw new Error('New offer must start in draft approval status.');
+    pass('Commercial module '+item.page+' creates and persists a validated record');
+  }
 
   // Approve newly registered user.
   await page.locator('[data-page="team"]').click();
