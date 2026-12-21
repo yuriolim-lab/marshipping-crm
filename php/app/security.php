@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 function crm_json(int $status, array $payload): never {
+    if (PHP_SAPI === 'cli' && $status >= 400) { fwrite(STDERR, json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) . PHP_EOL); exit(1); }
     http_response_code($status);
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
