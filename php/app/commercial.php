@@ -36,7 +36,7 @@ function crm_create_opportunity(PDO $db,array $user,array $in): array {
     return ['id'=>$id,'reference_code'=>$ref,'stage'=>'lead'];
 }
 function crm_list_offers(PDO $db,array $user): array {
-    if($user['role']==='member'){$q=$db->prepare('SELECT o.id,o.reference_code,o.opportunity_id,o.client_id,c.legal_name client_name,o.product_id,p.name product_name,o.quantity,o.unit,o.currency,o.unit_price,o.status,o.approval_status,o.created_at FROM offers o LEFT JOIN clients c ON c.id=o.client_id LEFT JOIN products p ON p.id=o.product_id WHERE o.created_by=? ORDER BY o.created_at DESC LIMIT 300');$q->execute([$user['id']]);}
+    if($user['role']==='member'){$q=$db->prepare('SELECT o.id,o.reference_code,o.opportunity_id,o.client_id,c.legal_name client_name,o.product_id,p.name product_name,o.quantity,o.unit,o.currency,o.unit_price,o.status,o.approval_status,o.created_by,o.created_at FROM offers o LEFT JOIN clients c ON c.id=o.client_id LEFT JOIN products p ON p.id=o.product_id WHERE o.created_by=? ORDER BY o.created_at DESC LIMIT 300');$q->execute([$user['id']]);}
     else $q=$db->query('SELECT o.id,o.reference_code,o.opportunity_id,o.client_id,c.legal_name client_name,o.product_id,p.name product_name,o.quantity,o.unit,o.currency,o.unit_price,o.status,o.approval_status,o.created_at FROM offers o LEFT JOIN clients c ON c.id=o.client_id LEFT JOIN products p ON p.id=o.product_id ORDER BY o.created_at DESC LIMIT 500');
     return $q->fetchAll();
 }
