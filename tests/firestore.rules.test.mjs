@@ -83,6 +83,7 @@ test('manager can administer tasks but project creation requires a valid counter
   }));
   await assertFails(updateDoc(doc(db, 'users/pending'), { active: true }));
   await assertFails(updateDoc(doc(db, 'users/member'), { role: 'admin' }));
+  await assertFails(deleteDoc(doc(db, 'users/other')));
 });
 
 test('only admin can approve users; admin cannot delete its own profile', async () => {
@@ -122,6 +123,9 @@ test('audit logs are owner-created, manager-readable, and immutable', async () =
   await assertFails(setDoc(doc(memberDb, 'auditLogs/log-forged'), {...ownLog, userId:'other'}));
   await assertFails(setDoc(doc(memberDb, 'auditLogs/log-extra'), {...ownLog, secret:'unexpected'}));
   await assertFails(setDoc(doc(memberDb, 'auditLogs/log-invalid-type'), {...ownLog, type:'forged_event'}));
+  await assertFails(setDoc(doc(memberDb, 'auditLogs/log-user-delete-forged'), {...ownLog, type:'user_deleted', targetUserId:'other'}));
+  const adminDb = env.authenticatedContext('admin').firestore();
+  await assertSucceeds(setDoc(doc(adminDb, 'auditLogs/log-user-delete'), {type:'user_deleted', description:'Profile removed', userId:'admin', userName:'admin', createdAt:serverTimestamp(), targetUserId:'other'}));
   await assertFails(getDoc(doc(memberDb, 'auditLogs/log-own')));
   const managerDb = env.authenticatedContext('manager').firestore();
   await assertSucceeds(getDoc(doc(managerDb, 'auditLogs/log-own')));

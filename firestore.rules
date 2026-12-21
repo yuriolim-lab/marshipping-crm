@@ -245,7 +245,8 @@ service cloud.firestore {
       allow create: if active()
         && request.resource.data.keys().hasOnly(['type','description','userId','userName','createdAt','taskId','projectId','targetUserId','entityType','entityId'])
         && request.resource.data.keys().hasAll(['type','description','userId','userName','createdAt'])
-        && request.resource.data.type in ['task_created','task_updated','task_deleted','project_created','project_updated','project_deleted','report_submitted','user_role_changed','user_approved','user_deactivated','project_manager_approved','project_admin_approved','commercial_record_created','offer_created']
+        && request.resource.data.type in ['task_created','task_updated','task_deleted','project_created','project_updated','project_deleted','report_submitted','user_role_changed','user_approved','user_deactivated','user_deleted','project_manager_approved','project_admin_approved','commercial_record_created','offer_created']
+        && (request.resource.data.type != 'user_deleted' || admin())
         && request.resource.data.description is string
         && request.resource.data.userName is string
         && request.resource.data.userId == request.auth.uid
