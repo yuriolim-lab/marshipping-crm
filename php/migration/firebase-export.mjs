@@ -1,5 +1,6 @@
 import { applicationDefault, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { getAuth } from 'firebase-admin/auth';
 import { createWriteStream } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
@@ -37,6 +38,18 @@ for(const name of collections){
   await new Promise((resolve,reject)=>{stream.end(resolve);stream.once('error',reject);});
   counts[name]=count;
 }
-const manifest={source:'Cloud Firestore',projectId,exportedAt:new Date().toISOString(),collections:counts,format:'ndjson-v1',authUsers:'separate Firebase Authentication export; passwords are not migrated'};
+const authStream=createWriteStream(join(output,'auth-users.ndjson'),{flags:'w',mode:0o600});
+let authCount=0,pageToken;
+do{
+  const page=await getAuth().listUsers(1000,pageToken);
+  for(const user of page.users){
+    const record={uid:user.uid,email:user.email||null,displayName:user.displayName||null,disabled:user.disabled,createdAt:user.metadata.creationTime||null,lastSignInAt:user.metadata.lastSignInTime||null,customClaims:user.customClaims||{}};
+    if(!authStream.write(JSON.stringify(record)+'\\n'))await new Promise((resolve,reject)=>{authStream.once('drain',resolve);authStream.once('error',reject);});
+    authCount++;
+  }
+  pageToken=page.pageToken;
+}while(pageToken);
+await new Promise((resolve,reject)=>{authStream.end(resolve);authStream.once('error',reject);});
+const manifest={source:'Cloud Firestore',projectId,exportedAt:new Date().toISOString(),collections:counts,authUsers:authCount,format:'ndjson-v1',passwords:'not exported; accounts must receive new temporary credentials and forced password rotation'};
 await writeFile(join(output,'manifest.json'),JSON.stringify(manifest,null,2)+'\n',{mode:0o600});
 console.log(JSON.stringify(manifest,null,2));
