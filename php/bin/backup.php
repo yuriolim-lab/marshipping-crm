@@ -11,7 +11,7 @@ $stamp=date('Ymd_His');$base='marshipping_crm_'.$stamp;$dump=$dir.'/'.$base.'.sq
 if($defaults===false){fwrite(STDERR,"Cannot create temporary DB option file.\n");exit(2);}
 file_put_contents($defaults,"[client]\nhost=".str_replace(["\n","\r"],'',$host)."\nport=".(int)$port."\nuser=".str_replace(["\n","\r"],'',$user)."\npassword=".str_replace(["\n","\r"],'',$password)."\n");
 chmod($defaults,0600);
-$cmd=['mysqldump','--defaults-extra-file='.$defaults,'--single-transaction','--routines','--triggers','--events','--hex-blob','--skip-lock-tables',$name];
+$cmd=['mysqldump','--defaults-extra-file='.$defaults,'--skip-ssl','--single-transaction','--routines','--triggers','--events','--hex-blob','--skip-lock-tables',$name];
 $spec=[0=>['pipe','r'],1=>['pipe','w'],2=>['pipe','w']];$proc=proc_open($cmd,$spec,$pipes);
 if(!is_resource($proc)){unlink($defaults);fwrite(STDERR,"Cannot start mysqldump.\n");exit(2);}
 fclose($pipes[0]);$gz=gzopen($tmp,'wb9');if(!$gz){proc_terminate($proc);unlink($defaults);fwrite(STDERR,"Cannot create compressed backup.\n");exit(2);}
