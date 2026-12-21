@@ -44,7 +44,7 @@ do{
   const page=await getAuth().listUsers(1000,pageToken);
   for(const user of page.users){
     const record={uid:user.uid,email:user.email||null,displayName:user.displayName||null,disabled:user.disabled,createdAt:user.metadata.creationTime||null,lastSignInAt:user.metadata.lastSignInTime||null,customClaims:user.customClaims||{}};
-    if(!authStream.write(JSON.stringify(record)+'\\n'))await new Promise((resolve,reject)=>{authStream.once('drain',resolve);authStream.once('error',reject);});
+    if(!authStream.write(JSON.stringify(record)+'\n'))await new Promise((resolve,reject)=>{authStream.once('drain',resolve);authStream.once('error',reject);});
     authCount++;
   }
   pageToken=page.pageToken;
