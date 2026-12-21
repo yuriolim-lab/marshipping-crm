@@ -19,7 +19,7 @@ function crm_create_project(PDO $db,array $u,array $in): array {
   $db->prepare('UPDATE project_counters SET last_number=? WHERE type=? AND year=?')->execute([$seq,$type,$year]);$code=sprintf('MTS-%s-%d-%04d',$type,$year,$seq);
   $q=$db->prepare("INSERT INTO projects(code,type,year,sequence_no,name,client_id,description,status,approval_status,owner_id,created_by,start_date,due_date) VALUES(?,?,?,?,?,?,?,'draft','draft',?,?,?,?)");
   $q->execute([$code,$type,$year,$seq,$name,$client,trim((string)($in['description']??'')),$owner,$u['id'],$in['start_date']??null,$in['due_date']??null]);
-  $id=(int)$db->lastInsertId();crm_audit($db,$u,'project.created','project',(string)$id,$id,['code'=>$code,'name'=>$name]);$db->commit();return ['id'=>$id,'code'=>$code,'status'=>'draft','approval_status'=>'draft'];
+  $id=(int)$db->lastInsertId();crm_audit($db,$u,'project.created','project',(string)$id,$id,['code'=>$code,'name'=>$name]);crm_notify_roles($db,['manager'],'project_approval_required','Projecto para aprovação','Um projecto aguarda a primeira aprovação.','project',$id);$db->commit();return ['id'=>$id,'code'=>$code,'status'=>'draft','approval_status'=>'draft'];
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
 }
 function crm_decide_project(PDO $db,array $u,int $id,string $decision,string $comment=''): array {
@@ -38,7 +38,7 @@ function crm_decide_project(PDO $db,array $u,int $id,string $decision,string $co
    $db->prepare("UPDATE projects SET approval_status='rejected',status='rejected' WHERE id=?")->execute([$id]);
   }else{$db->rollBack();crm_json(409,['error'=>'approval_transition_not_allowed']);}
   $db->prepare('INSERT INTO approvals(entity_type,entity_id,stage,requested_by,assigned_to,status,decision,comment,decided_at) VALUES(?,?,?,?,?,?,?,?,NOW())')->execute(['project',$id,$stage,$p['created_by'],$u['id'],'decided',$decision,$comment]);
-  crm_audit($db,$u,'project.approval.'.$decision,'project',(string)$id,$id,['stage'=>$stage]);$db->commit();
+  crm_audit($db,$u,'project.approval.'.$decision,'project',(string)$id,$id,['stage'=>$stage]);crm_notify_user($db,(int)$p['created_by'],'project_approval_update','Actualização de aprovação','Foi registada uma decisão sobre o seu projecto.','project',$id);if($stage===1)crm_notify_roles($db,['admin'],'project_approval_required','Projecto para aprovação final','Um projecto aguarda aprovação final.','project',$id);$db->commit();
   return ['id'=>$id,'approval_status'=>$decision==='reject'?'rejected':($stage===1?'manager_approved':'approved')];
  }catch(Throwable $e){if($db->inTransaction())$db->rollBack();throw $e;}
 }
