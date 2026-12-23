@@ -4,7 +4,7 @@ declare(strict_types=1);
 if(PHP_SAPI!=='cli'){fwrite(STDERR,"CLI only.\n");exit(2);}
 $host=getenv('DB_HOST')?:'localhost';$port=getenv('DB_PORT')?:'3306';$name=getenv('DB_NAME')?:'';$user=getenv('DB_USER')?:'';$password=getenv('DB_PASSWORD')?:'';
 if($name===''||$user===''||!preg_match('/^[A-Za-z0-9_]+$/',$name)){fwrite(STDERR,"DB_NAME and DB_USER are required.\n");exit(2);}
-$dir=getenv('CRM_BACKUP_DIR')?:'/home/mtsangol/private/marshipping-crm/backups';
+$dir=getenv('CRM_BACKUP_DIR')?:'/home/mtsangol/private/marshipping-crm/staging/backups';
 if(!is_dir($dir)&&!mkdir($dir,0700,true)){fwrite(STDERR,"Cannot create private backup directory.\n");exit(2);}
 chmod($dir,0700);umask(0077);
 $stamp=date('Ymd_His');$base='marshipping_crm_'.$stamp;$dump=$dir.'/'.$base.'.sql.gz';$tmp=$dump.'.part';$defaults=tempnam(sys_get_temp_dir(),'crm-db-');

@@ -6,7 +6,7 @@ This branch contains the cPanel-native PHP/MariaDB implementation track. It is *
 Set the eventual staging document root to the contents of `php/public/`. Keep `php/app`, `php/database`, `php/bin`, and the live configuration outside the document root. Private documents must also remain outside the public web root.
 
 ## Private configuration
-Copy `php/config.example.php` to `/home/mtsangol/private/marshipping-crm/config.php` and populate it locally with dedicated staging database credentials. Never commit credentials.
+Copy `php/config.example.php` to `/home/mtsangol/private/marshipping-crm/staging/config.php` and populate it locally with dedicated staging database credentials. Never commit credentials.
 
 ## Database
 Import `php/database/schema.sql` only into a newly created, isolated staging database. The schema includes users, clients, counterparties, products, projects, tasks, opportunities, offers, approvals, notifications, documents, compliance records, audit logs and login throttling. Do not run it against any existing production database.
@@ -30,7 +30,7 @@ The one-time CLI bootstrap at `php/bin/create-admin.php` creates the first admin
 
 ## Backups and restore
 - Run `php php/bin/backup.php` from CLI with `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` set in the shell environment.
-- Backups are gzip-compressed, SHA-256 checked, and written to `/home/mtsangol/private/marshipping-crm/backups` by default. The directory is set to mode 0700 and files to 0600.
+- Backups are gzip-compressed, SHA-256 checked, and written to `/home/mtsangol/private/marshipping-crm/staging/backups` by default. The directory is set to mode 0700 and files to 0600.
 - Restore is CLI-only and refuses to run unless `CRM_RESTORE_TARGET=staging`, `CRM_RESTORE_CONFIRM=RESTORE_STAGING_ONLY`, and the database name ends in `_staging` or `_test`. It verifies the adjacent manifest checksum.
 - Restore replaces tables in the selected staging/test database. Never point it at production. Keep a separate off-server copy; encryption at rest and off-site retention must be configured before backups contain live confidential data.
 

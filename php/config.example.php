@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /**
  * Copy to the private server path:
- * /home/mtsangol/private/marshipping-crm/config.php
+ * /home/mtsangol/private/marshipping-crm/staging/config.php
  *
  * Never commit real database credentials.
  */

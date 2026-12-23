@@ -1,8 +1,13 @@
 <?php
 declare(strict_types=1);
 
-$services = require dirname(__DIR__) . '/app/bootstrap.php';
-require dirname(__DIR__) . '/app/router.php';
+/**
+ * Staging-only front controller.
+ * The application code is deliberately loaded from outside the document root.
+ */
+$crmRoot = '/home/mtsangol/private/marshipping-crm/staging';
+$services = require $crmRoot . '/app/bootstrap.php';
+require $crmRoot . '/app/router.php';
 
 try {
     crm_route($services);

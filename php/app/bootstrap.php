@@ -5,7 +5,7 @@ declare(strict_types=1);
  * MARSHIPPING CRM PHP bootstrap.
  * Production secrets must live outside the web document root.
  */
-const CRM_CONFIG_DEFAULT = '/home/mtsangol/private/marshipping-crm/config.php';
+const CRM_CONFIG_DEFAULT = '/home/mtsangol/private/marshipping-crm/staging/config.php';
 
 $configPath = getenv('MARSHIPPING_CRM_CONFIG') ?: CRM_CONFIG_DEFAULT;
 if (!is_file($configPath) || !is_readable($configPath)) {
